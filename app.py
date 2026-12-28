@@ -2,7 +2,6 @@ import streamlit as st
 import pandas as pd
 import plotly.express as px
 from datetime import datetime
-from io import StringIO
 
 # ---------------- PAGE CONFIGURATION ----------------
 
@@ -42,8 +41,8 @@ st.title("🏥 VITALCARE AI V2")
 st.subheader("Smart Patient Health Monitoring System")
 
 st.info(
-    "A student biomedical engineering project "
-    "for basic patient monitoring and health data management."
+    "A Biomedical Engineering Project "
+    "for Patient Health Monitoring and Data Management."
 )
 
 # ---------------- SIDEBAR ----------------
@@ -85,7 +84,7 @@ if menu == "Dashboard":
         "Active"
     )
 
-    st.success("VITALCARE AI V2 is running.")
+    st.success("VITALCARE AI V2 is running successfully.")
 
     st.markdown("""
     ### System Features
@@ -95,7 +94,7 @@ if menu == "Dashboard":
     - Body Temperature Monitoring
     - Basic Health Reference Checks
     - Patient History
-    - Data Visualization
+    - Graphical Data Visualization
     - CSV Report Generation
     """)
 
@@ -108,7 +107,9 @@ elif menu == "Patient Registration":
     with st.form("registration_form"):
 
         name = st.text_input("Patient Name")
+
         patient_id = st.text_input("Patient ID")
+
         age = st.number_input(
             "Age",
             min_value=0,
@@ -121,39 +122,38 @@ elif menu == "Patient Registration":
             ["Male", "Female", "Other", "Prefer not to say"]
         )
 
-        submitted = st.form_submit_button(
-            "Register Patient"
-        )
+        submitted = st.form_submit_button("Register Patient")
 
         if submitted:
 
-            if name and patient_id:
+            if name.strip() and patient_id.strip():
 
                 existing = [
                     p["Patient ID"]
                     for p in st.session_state.patients
                 ]
 
-                if patient_id in existing:
+                if patient_id.strip() in existing:
+
                     st.error("Patient ID already exists.")
 
                 else:
+
                     patient = {
-                        "Patient Name": name,
-                        "Patient ID": patient_id,
+                        "Patient Name": name.strip(),
+                        "Patient ID": patient_id.strip(),
                         "Age": age,
                         "Gender": gender
                     }
 
-                    st.session_state.patients.append(
-                        patient
-                    )
+                    st.session_state.patients.append(patient)
 
                     st.success(
                         f"Patient {name} registered successfully!"
                     )
 
             else:
+
                 st.warning(
                     "Please enter patient name and ID."
                 )
@@ -166,15 +166,13 @@ elif menu == "Health Monitoring":
 
     if not st.session_state.patients:
 
-        st.warning(
-            "Please register a patient first."
-        )
+        st.warning("Please register a patient first.")
 
     else:
 
         patient_options = {
-            f"{p['Patient Name']} ({p['Patient ID']})":
-            p for p in st.session_state.patients
+            f"{p['Patient Name']} ({p['Patient ID']})": p
+            for p in st.session_state.patients
         }
 
         selected = st.selectbox(
@@ -203,9 +201,7 @@ elif menu == "Health Monitoring":
                 step=0.1
             )
 
-            save = st.form_submit_button(
-                "Save Readings"
-            )
+            save = st.form_submit_button("Save Readings")
 
             if save:
 
@@ -219,9 +215,7 @@ elif menu == "Health Monitoring":
                     )
                 }
 
-                st.session_state.history.append(
-                    reading
-                )
+                st.session_state.history.append(reading)
 
                 st.success("Readings saved successfully!")
 
@@ -237,19 +231,23 @@ elif menu == "Health Analysis":
 
     else:
 
-        df = pd.DataFrame(
-            st.session_state.history
-        )
+        df = pd.DataFrame(st.session_state.history)
 
-        patient_names = df["Patient Name"].unique()
+        patient_options = {
+            f"{p['Patient Name']} ({p['Patient ID']})":
+            p["Patient ID"]
+            for p in st.session_state.patients
+        }
 
-        selected_patient = st.selectbox(
+        selected = st.selectbox(
             "Select Patient",
-            patient_names
+            list(patient_options.keys())
         )
+
+        selected_id = patient_options[selected]
 
         patient_data = df[
-            df["Patient Name"] == selected_patient
+            df["Patient ID"] == selected_id
         ]
 
         latest = patient_data.iloc[-1]
@@ -259,40 +257,40 @@ elif menu == "Health Analysis":
 
         col1, col2 = st.columns(2)
 
-        col1.metric(
-            "Pulse Rate",
-            f"{pulse} BPM"
-        )
+        col1.metric("Pulse Rate", f"{pulse} BPM")
 
-        col2.metric(
-            "Temperature",
-            f"{temp} °C"
-        )
+        col2.metric("Temperature", f"{temp} °C")
 
         st.subheader("Reference Check")
 
         if 60 <= pulse <= 100:
+
             st.success(
                 "Pulse is within the general adult resting reference range."
             )
+
         else:
+
             st.warning(
                 "Pulse is outside the general adult resting reference range."
             )
 
         if 36.1 <= temp <= 37.2:
+
             st.success(
                 "Temperature is within the selected general reference range."
             )
+
         else:
+
             st.warning(
                 "Temperature is outside the selected general reference range."
             )
 
         st.caption(
-            "These are simplified reference checks, not a medical "
-            "diagnosis. Interpretation depends on age, activity, "
-            "measurement method and clinical context."
+            "These simplified reference checks are educational only, "
+            "not a medical diagnosis. Interpretation depends on age "
+            "and clinical context."
         )
 
 # ---------------- PATIENT HISTORY ----------------
@@ -303,24 +301,69 @@ elif menu == "Patient History":
 
     if st.session_state.history:
 
-        df = pd.DataFrame(
-            st.session_state.history
+        df = pd.DataFrame(st.session_state.history)
+
+        df["Date"] = pd.to_datetime(df["Date"])
+
+        patient_options = {
+            f"{p['Patient Name']} ({p['Patient ID']})":
+            p["Patient ID"]
+            for p in st.session_state.patients
+        }
+
+        selected = st.selectbox(
+            "Select Patient",
+            list(patient_options.keys())
         )
 
+        selected_id = patient_options[selected]
+
+        patient_data = df[
+            df["Patient ID"] == selected_id
+        ].sort_values("Date")
+
+        st.subheader("Patient Reading History")
+
         st.dataframe(
-            df,
+            patient_data,
             use_container_width=True
         )
 
-        st.subheader("Pulse Rate Graph")
+        if len(patient_data) < 2:
+
+            st.info(
+                "Save at least two readings to see a trend in the graphs."
+            )
+
+        # PULSE GRAPH
+
+        st.subheader("❤️ Pulse Rate Graph")
 
         fig1 = px.line(
-            df,
+            patient_data,
             x="Date",
             y="Pulse",
-            color="Patient Name",
             markers=True,
-            title="Patient Pulse History"
+            text="Pulse",
+            title="Pulse Rate History"
+        )
+
+        fig1.update_traces(
+            mode="lines+markers+text",
+            textposition="top center",
+            line=dict(width=3),
+            marker=dict(size=11)
+        )
+
+        fig1.update_layout(
+            height=500,
+            xaxis_title="Date and Time",
+            yaxis_title="Pulse Rate (BPM)",
+            yaxis=dict(
+                showgrid=True,
+                autorange=True
+            ),
+            hovermode="x unified"
         )
 
         st.plotly_chart(
@@ -328,15 +371,35 @@ elif menu == "Patient History":
             use_container_width=True
         )
 
-        st.subheader("Temperature Graph")
+        # TEMPERATURE GRAPH
+
+        st.subheader("🌡️ Temperature Graph")
 
         fig2 = px.line(
-            df,
+            patient_data,
             x="Date",
             y="Temperature",
-            color="Patient Name",
             markers=True,
-            title="Patient Temperature History"
+            text="Temperature",
+            title="Body Temperature History"
+        )
+
+        fig2.update_traces(
+            mode="lines+markers+text",
+            textposition="top center",
+            line=dict(width=3),
+            marker=dict(size=11)
+        )
+
+        fig2.update_layout(
+            height=500,
+            xaxis_title="Date and Time",
+            yaxis_title="Temperature (°C)",
+            yaxis=dict(
+                showgrid=True,
+                autorange=True
+            ),
+            hovermode="x unified"
         )
 
         st.plotly_chart(
@@ -346,7 +409,7 @@ elif menu == "Patient History":
 
     else:
 
-        st.info("No history available.")
+        st.info("No patient history available.")
 
 # ---------------- REPORTS ----------------
 
@@ -356,9 +419,7 @@ elif menu == "Reports":
 
     if st.session_state.history:
 
-        df = pd.DataFrame(
-            st.session_state.history
-        )
+        df = pd.DataFrame(st.session_state.history)
 
         st.dataframe(
             df,
@@ -368,21 +429,17 @@ elif menu == "Reports":
         csv = df.to_csv(index=False).encode("utf-8")
 
         st.download_button(
-            label="Download Patient Report (CSV)",
+            label="📥 Download Patient Report (CSV)",
             data=csv,
             file_name="VITALCARE_AI_Report.csv",
             mime="text/csv"
         )
 
-        st.success(
-            "Patient report is ready for download."
-        )
+        st.success("Patient report is ready for download.")
 
     else:
 
-        st.warning(
-            "No patient records available for reporting."
-        )
+        st.warning("No patient records available for reporting.")
 
 # ---------------- FOOTER ----------------
 
