@@ -1,4 +1,5 @@
 import streamlit as st
+import sqlite3
 import pandas as pd
 import plotly.express as px
 from datetime import datetime
@@ -11,359 +12,303 @@ st.set_page_config(
     layout="wide"
 )
 
-# ---------------- SESSION STATE ----------------
+# ---------------- DATABASE ----------------
 
-if "patients" not in st.session_state:
-    st.session_state.patients = []
+conn = sqlite3.connect("vitalcare.db", check_same_thread=False)
+cursor = conn.cursor()
 
-if "history" not in st.session_state:
-    st.session_state.history = []
+cursor.execute("""
+CREATE TABLE IF NOT EXISTS patients (
+    patient_id TEXT PRIMARY KEY,
+    name TEXT,
+    age INTEGER,
+    gender TEXT,
+    registered_at TEXT
+)
+""")
 
-# ---------------- CUSTOM DESIGN ----------------
+cursor.execute("""
+CREATE TABLE IF NOT EXISTS readings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id TEXT,
+    pulse REAL,
+    temperature REAL,
+    recorded_at TEXT,
+    FOREIGN KEY(patient_id) REFERENCES patients(patient_id)
+)
+""")
 
-st.markdown("""
-<style>
-.main {
-    background-color: #f4f8fb;
-}
-.stButton>button {
-    background-color: #0077b6;
-    color: white;
-    border-radius: 8px;
-    width: 100%;
-}
-</style>
-""", unsafe_allow_html=True)
+conn.commit()
 
 # ---------------- HEADER ----------------
 
 st.title("🏥 VITALCARE AI V2")
-st.subheader("Smart Patient Health Monitoring System")
+st.subheader("Smart Patient Monitoring System")
 
 st.info(
-    "A Biomedical Engineering Project "
-    "for Patient Health Monitoring and Data Management."
+    "A digital platform for patient registration, "
+    "vital-sign recording and health-data visualization."
 )
 
 # ---------------- SIDEBAR ----------------
 
-st.sidebar.title("VITALCARE AI V2")
+st.sidebar.title("Navigation")
 
-menu = st.sidebar.radio(
-    "Navigation",
+page = st.sidebar.radio(
+    "Select Module",
     [
         "Dashboard",
         "Patient Registration",
-        "Health Monitoring",
-        "Health Analysis",
+        "Vital Monitoring",
         "Patient History",
-        "Reports"
+        "Health Analysis",
+        "Graphical Representation",
+        "Download Reports"
     ]
 )
 
 # ---------------- DASHBOARD ----------------
 
-if menu == "Dashboard":
+if page == "Dashboard":
 
-    st.header("📊 Dashboard")
+    st.header("System Dashboard")
+
+    patients = pd.read_sql_query(
+        "SELECT * FROM patients", conn
+    )
+
+    readings = pd.read_sql_query(
+        "SELECT * FROM readings", conn
+    )
 
     col1, col2, col3 = st.columns(3)
 
-    col1.metric(
-        "Registered Patients",
-        len(st.session_state.patients)
-    )
-
-    col2.metric(
-        "Total Readings",
-        len(st.session_state.history)
-    )
+    col1.metric("Total Patients", len(patients))
+    col2.metric("Total Readings", len(readings))
 
     col3.metric(
-        "System Status",
-        "Active"
+        "Registered Today",
+        len(patients[
+            patients["registered_at"].str[:10]
+            == datetime.now().strftime("%Y-%m-%d")
+        ]) if not patients.empty else 0
     )
 
-    st.success("VITALCARE AI V2 is running successfully.")
+    st.subheader("System Features")
 
     st.markdown("""
-    ### System Features
-
-    - Patient Registration
-    - Pulse Rate Monitoring
-    - Body Temperature Monitoring
-    - Basic Health Reference Checks
-    - Patient History
-    - Graphical Data Visualization
-    - CSV Report Generation
+    - 👤 Patient Registration
+    - ❤️ Pulse Monitoring
+    - 🌡️ Temperature Monitoring
+    - 📋 Patient History
+    - 🩺 Health Analysis
+    - 📊 Graphical Representation
+    - 📥 CSV Report Download
     """)
 
 # ---------------- PATIENT REGISTRATION ----------------
 
-elif menu == "Patient Registration":
+elif page == "Patient Registration":
 
     st.header("👤 Patient Registration")
 
-    with st.form("registration_form"):
-
-        name = st.text_input("Patient Name")
+    with st.form("patient_form"):
 
         patient_id = st.text_input("Patient ID")
-
-        age = st.number_input(
-            "Age",
-            min_value=0,
-            max_value=120,
-            value=18
-        )
-
+        name = st.text_input("Patient Name")
+        age = st.number_input("Age", min_value=0, max_value=120)
         gender = st.selectbox(
-            "Gender",
-            ["Male", "Female", "Other", "Prefer not to say"]
+            "Gender", ["Male", "Female", "Other"]
         )
 
-        submitted = st.form_submit_button("Register Patient")
+        submit = st.form_submit_button("Register Patient")
 
-        if submitted:
+        if submit:
 
-            if name.strip() and patient_id.strip():
-
-                existing = [
-                    p["Patient ID"]
-                    for p in st.session_state.patients
-                ]
-
-                if patient_id.strip() in existing:
-
-                    st.error("Patient ID already exists.")
-
-                else:
-
-                    patient = {
-                        "Patient Name": name.strip(),
-                        "Patient ID": patient_id.strip(),
-                        "Age": age,
-                        "Gender": gender
-                    }
-
-                    st.session_state.patients.append(patient)
-
-                    st.success(
-                        f"Patient {name} registered successfully!"
-                    )
+            if not patient_id.strip() or not name.strip():
+                st.error("Please enter Patient ID and Name.")
 
             else:
+                try:
+                    cursor.execute("""
+                    INSERT INTO patients
+                    VALUES (?, ?, ?, ?, ?)
+                    """, (
+                        patient_id.strip(),
+                        name.strip(),
+                        age,
+                        gender,
+                        datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    ))
 
-                st.warning(
-                    "Please enter patient name and ID."
-                )
+                    conn.commit()
 
-# ---------------- HEALTH MONITORING ----------------
+                    st.success("Patient registered successfully!")
 
-elif menu == "Health Monitoring":
+                except sqlite3.IntegrityError:
+                    st.error("Patient ID already exists.")
 
-    st.header("❤️ Patient Health Monitoring")
+# ---------------- VITAL MONITORING ----------------
 
-    if not st.session_state.patients:
+elif page == "Vital Monitoring":
 
-        st.warning("Please register a patient first.")
+    st.header("❤️ Patient Vital Monitoring")
+
+    patients = pd.read_sql_query(
+        "SELECT * FROM patients", conn
+    )
+
+    if patients.empty:
+
+        st.warning("Register a patient first.")
 
     else:
 
-        patient_options = {
-            f"{p['Patient Name']} ({p['Patient ID']})": p
-            for p in st.session_state.patients
-        }
-
-        selected = st.selectbox(
+        patient_id = st.selectbox(
             "Select Patient",
-            list(patient_options.keys())
+            patients["patient_id"].tolist()
         )
 
-        patient = patient_options[selected]
+        patient = patients[
+            patients["patient_id"] == patient_id
+        ].iloc[0]
 
-        st.subheader("Enter Patient Readings")
+        st.write("Patient:", patient["name"])
 
-        with st.form("monitoring_form"):
+        with st.form("vitals_form"):
 
             pulse = st.number_input(
                 "Pulse Rate (BPM)",
-                min_value=0,
-                max_value=300,
-                value=72
+                min_value=0.0,
+                max_value=300.0,
+                value=75.0
             )
 
             temperature = st.number_input(
                 "Body Temperature (°C)",
                 min_value=0.0,
                 max_value=50.0,
-                value=36.8,
-                step=0.1
+                value=36.5
             )
 
             save = st.form_submit_button("Save Readings")
 
             if save:
 
-                reading = {
-                    "Patient Name": patient["Patient Name"],
-                    "Patient ID": patient["Patient ID"],
-                    "Pulse": pulse,
-                    "Temperature": temperature,
-                    "Date": datetime.now().strftime(
-                        "%Y-%m-%d %H:%M:%S"
-                    )
-                }
+                cursor.execute("""
+                INSERT INTO readings
+                (patient_id, pulse, temperature, recorded_at)
+                VALUES (?, ?, ?, ?)
+                """, (
+                    patient_id,
+                    pulse,
+                    temperature,
+                    datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                ))
 
-                st.session_state.history.append(reading)
+                conn.commit()
 
-                st.success("Readings saved successfully!")
+                st.success("Vital readings saved successfully!")
+
+# ---------------- PATIENT HISTORY ----------------
+
+elif page == "Patient History":
+
+    st.header("📋 Patient History")
+
+    patients = pd.read_sql_query(
+        "SELECT * FROM patients", conn
+    )
+
+    if patients.empty:
+
+        st.info("No registered patients.")
+
+    else:
+
+        patient_id = st.selectbox(
+            "Select Patient",
+            patients["patient_id"].tolist()
+        )
+
+        history = pd.read_sql_query(
+            """
+            SELECT pulse, temperature, recorded_at
+            FROM readings
+            WHERE patient_id = ?
+            ORDER BY id DESC
+            """,
+            conn,
+            params=(patient_id,)
+        )
+
+        st.subheader("Previous Vital Readings")
+
+        if history.empty:
+            st.info("No readings available.")
+
+        else:
+            st.dataframe(history, use_container_width=True)
 
 # ---------------- HEALTH ANALYSIS ----------------
 
-elif menu == "Health Analysis":
+elif page == "Health Analysis":
 
-    st.header("🔬 Basic Health Analysis")
+    st.header("🩺 Health Analysis")
 
-    if not st.session_state.history:
+    readings = pd.read_sql_query(
+        """
+        SELECT patients.name,
+               readings.pulse,
+               readings.temperature,
+               readings.recorded_at
+        FROM readings
+        JOIN patients
+        ON patients.patient_id = readings.patient_id
+        ORDER BY readings.id DESC
+        """,
+        conn
+    )
+
+    if readings.empty:
 
         st.info("No patient readings available.")
 
     else:
 
-        df = pd.DataFrame(st.session_state.history)
-
-        patient_options = {
-            f"{p['Patient Name']} ({p['Patient ID']})":
-            p["Patient ID"]
-            for p in st.session_state.patients
-        }
-
-        selected = st.selectbox(
-            "Select Patient",
-            list(patient_options.keys())
-        )
-
-        selected_id = patient_options[selected]
-
-        patient_data = df[
-            df["Patient ID"] == selected_id
-        ]
-
-        latest = patient_data.iloc[-1]
-
-        pulse = latest["Pulse"]
-        temp = latest["Temperature"]
-
-        col1, col2 = st.columns(2)
-
-        col1.metric("Pulse Rate", f"{pulse} BPM")
-
-        col2.metric("Temperature", f"{temp} °C")
-
-        st.subheader("Reference Check")
-
-        if 60 <= pulse <= 100:
-
-            st.success(
-                "Pulse is within the general adult resting reference range."
-            )
-
-        else:
-
-            st.warning(
-                "Pulse is outside the general adult resting reference range."
-            )
-
-        if 36.1 <= temp <= 37.2:
-
-            st.success(
-                "Temperature is within the selected general reference range."
-            )
-
-        else:
-
-            st.warning(
-                "Temperature is outside the selected general reference range."
-            )
-
-        st.caption(
-            "These simplified reference checks are educational only, "
-            "not a medical diagnosis. Interpretation depends on age "
-            "and clinical context."
-        )
-
-# ---------------- PATIENT HISTORY ----------------
-
-elif menu == "Patient History":
-
-    st.header("📈 Patient History")
-
-    if st.session_state.history:
-
-        df = pd.DataFrame(st.session_state.history)
-
-        df["Date"] = pd.to_datetime(df["Date"])
-
-        patient_options = {
-            f"{p['Patient Name']} ({p['Patient ID']})":
-            p["Patient ID"]
-            for p in st.session_state.patients
-        }
-
-        selected = st.selectbox(
-            "Select Patient",
-            list(patient_options.keys())
-        )
-
-        selected_id = patient_options[selected]
-
-        patient_data = df[
-            df["Patient ID"] == selected_id
-        ].sort_values("Date")
-
-        st.subheader("Patient Reading History")
-
         st.dataframe(
-            patient_data,
+            readings,
             use_container_width=True
         )
 
-        if len(patient_data) < 2:
+        st.caption(
+            "Recorded values are for monitoring and screening "
+            "only. They do not establish a medical diagnosis."
+        )
 
-            st.info(
-                "Save at least two readings to see a trend in the graphs."
-            )
+# ---------------- GRAPHS ----------------
 
-        # PULSE GRAPH
+elif page == "Graphical Representation":
 
-        st.subheader("❤️ Pulse Rate Graph")
+    st.header("📊 Vital Sign Graphs")
+
+    readings = pd.read_sql_query(
+        "SELECT * FROM readings ORDER BY id",
+        conn
+    )
+
+    if readings.empty:
+
+        st.info("No readings available for graphs.")
+
+    else:
 
         fig1 = px.line(
-            patient_data,
-            x="Date",
-            y="Pulse",
+            readings,
+            x="recorded_at",
+            y="pulse",
             markers=True,
-            text="Pulse",
-            title="Pulse Rate History"
-        )
-
-        fig1.update_traces(
-            mode="lines+markers+text",
-            textposition="top center",
-            line=dict(width=3),
-            marker=dict(size=11)
-        )
-
-        fig1.update_layout(
-            height=500,
-            xaxis_title="Date and Time",
-            yaxis_title="Pulse Rate (BPM)",
-            yaxis=dict(
-                showgrid=True,
-                autorange=True
-            ),
-            hovermode="x unified"
+            title="Pulse Rate Monitoring"
         )
 
         st.plotly_chart(
@@ -371,35 +316,12 @@ elif menu == "Patient History":
             use_container_width=True
         )
 
-        # TEMPERATURE GRAPH
-
-        st.subheader("🌡️ Temperature Graph")
-
         fig2 = px.line(
-            patient_data,
-            x="Date",
-            y="Temperature",
+            readings,
+            x="recorded_at",
+            y="temperature",
             markers=True,
-            text="Temperature",
-            title="Body Temperature History"
-        )
-
-        fig2.update_traces(
-            mode="lines+markers+text",
-            textposition="top center",
-            line=dict(width=3),
-            marker=dict(size=11)
-        )
-
-        fig2.update_layout(
-            height=500,
-            xaxis_title="Date and Time",
-            yaxis_title="Temperature (°C)",
-            yaxis=dict(
-                showgrid=True,
-                autorange=True
-            ),
-            hovermode="x unified"
+            title="Temperature Monitoring"
         )
 
         st.plotly_chart(
@@ -407,48 +329,54 @@ elif menu == "Patient History":
             use_container_width=True
         )
 
-    else:
+# ---------------- CSV REPORT ----------------
 
-        st.info("No patient history available.")
+elif page == "Download Reports":
 
-# ---------------- REPORTS ----------------
+    st.header("📥 Download Patient Reports")
 
-elif menu == "Reports":
+    patients = pd.read_sql_query(
+        "SELECT * FROM patients",
+        conn
+    )
 
-    st.header("📄 Patient Reports")
+    readings = pd.read_sql_query(
+        """
+        SELECT patients.patient_id,
+               patients.name,
+               patients.age,
+               patients.gender,
+               readings.pulse,
+               readings.temperature,
+               readings.recorded_at
+        FROM patients
+        JOIN readings
+        ON patients.patient_id = readings.patient_id
+        """,
+        conn
+    )
 
-    if st.session_state.history:
+    st.subheader("Patient Details")
 
-        df = pd.DataFrame(st.session_state.history)
+    st.dataframe(patients, use_container_width=True)
 
-        st.dataframe(
-            df,
-            use_container_width=True
-        )
+    st.subheader("Monitoring Records")
 
-        csv = df.to_csv(index=False).encode("utf-8")
+    st.dataframe(readings, use_container_width=True)
 
-        st.download_button(
-            label="📥 Download Patient Report (CSV)",
-            data=csv,
-            file_name="VITALCARE_AI_Report.csv",
-            mime="text/csv"
-        )
+    csv = readings.to_csv(index=False).encode("utf-8")
 
-        st.success("Patient report is ready for download.")
-
-    else:
-
-        st.warning("No patient records available for reporting.")
+    st.download_button(
+        label="Download CSV Report",
+        data=csv,
+        file_name="VITALCARE_AI_Report.csv",
+        mime="text/csv"
+    )
 
 # ---------------- FOOTER ----------------
 
-st.markdown("---")
+st.divider()
 
 st.caption(
-    "VITALCARE AI V2 | Biomedical Engineering Project"
-)
-
-st.caption(
-    "Educational prototype – Not intended for clinical diagnosis."
+    "VITALCARE AI V2 | Smart Patient Monitoring System"
 )
