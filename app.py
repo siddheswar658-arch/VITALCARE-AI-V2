@@ -333,46 +333,108 @@ elif page == "Graphical Representation":
 
 elif page == "Download Reports":
 
-    st.header("📥 Download Patient Reports")
+    st.header("📥 Patient Report Centre")
+
+    st.write("Generate and download patient monitoring reports.")
 
     patients = pd.read_sql_query(
-        "SELECT * FROM patients",
-        conn
+        "SELECT * FROM patients", conn
     )
 
-    readings = pd.read_sql_query(
-        """
-        SELECT patients.patient_id,
-               patients.name,
-               patients.age,
-               patients.gender,
-               readings.pulse,
-               readings.temperature,
-               readings.recorded_at
-        FROM patients
-        JOIN readings
-        ON patients.patient_id = readings.patient_id
-        """,
-        conn
-    )
+    if patients.empty:
+        st.warning("No patient records available.")
 
-    st.subheader("Patient Details")
+    else:
 
-    st.dataframe(patients, use_container_width=True)
+        patient_option = st.selectbox(
+            "Select Patient",
+            ["All Patients"] + patients["patient_id"].tolist()
+        )
 
-    st.subheader("Monitoring Records")
+        if patient_option == "All Patients":
 
-    st.dataframe(readings, use_container_width=True)
+            report = pd.read_sql_query("""
+                SELECT
+                    p.patient_id,
+                    p.name,
+                    p.age,
+                    p.gender,
+                    r.pulse,
+                    r.temperature,
+                    r.recorded_at
+                FROM patients p
+                LEFT JOIN readings r
+                ON p.patient_id = r.patient_id
+                ORDER BY r.id DESC
+            """, conn)
 
-    csv = readings.to_csv(index=False).encode("utf-8")
+        else:
 
-    st.download_button(
-        label="Download CSV Report",
-        data=csv,
-        file_name="VITALCARE_AI_Report.csv",
-        mime="text/csv"
-    )
+            report = pd.read_sql_query("""
+                SELECT
+                    p.patient_id,
+                    p.name,
+                    p.age,
+                    p.gender,
+                    r.pulse,
+                    r.temperature,
+                    r.recorded_at
+                FROM patients p
+                LEFT JOIN readings r
+                ON p.patient_id = r.patient_id
+                WHERE p.patient_id = ?
+                ORDER BY r.id DESC
+            """, conn, params=(patient_option,))
 
+        st.subheader("Patient Report Preview")
+
+        st.dataframe(
+            report,
+            use_container_width=True
+        )
+
+        st.divider()
+
+        col1, col2 = st.columns(2)
+
+        with col1:
+
+            csv_data = report.to_csv(
+                index=False
+            ).encode("utf-8")
+
+            st.download_button(
+                "📄 Download CSV",
+                csv_data,
+                "VITALCARE_Patient_Report.csv",
+                "text/csv"
+            )
+
+        with col2:
+
+            from io import BytesIO
+
+            excel_buffer = BytesIO()
+
+            with pd.ExcelWriter(
+                excel_buffer,
+                engine="openpyxl"
+            ) as writer:
+
+                report.to_excel(
+                    writer,
+                    index=False,
+                    sheet_name="Patient Report"
+                )
+
+            st.download_button(
+                "📊 Download Excel",
+                excel_buffer.getvalue(),
+                "VITALCARE_Patient_Report.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            )
+
+        st.success("Patient report is ready for download.")
 # ---------------- FOOTER ----------------
 
 st.divider()
