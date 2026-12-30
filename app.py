@@ -1,8 +1,9 @@
 import streamlit as st
-import sqlite3
 import pandas as pd
+import sqlite3
 import plotly.express as px
 from datetime import datetime
+from io import BytesIO
 
 # ---------------- PAGE CONFIGURATION ----------------
 
@@ -12,15 +13,19 @@ st.set_page_config(
     layout="wide"
 )
 
-# ---------------- DATABASE ----------------
+# ---------------- DATABASE CONNECTION ----------------
 
-conn = sqlite3.connect("vitalcare.db", check_same_thread=False)
+conn = sqlite3.connect(
+    "vitalcare.db",
+    check_same_thread=False
+)
+
 cursor = conn.cursor()
 
 cursor.execute("""
 CREATE TABLE IF NOT EXISTS patients (
     patient_id TEXT PRIMARY KEY,
-    name TEXT,
+    name TEXT NOT NULL,
     age INTEGER,
     gender TEXT,
     registered_at TEXT
@@ -40,19 +45,28 @@ CREATE TABLE IF NOT EXISTS readings (
 
 conn.commit()
 
-# ---------------- HEADER ----------------
+# ---------------- HELPER FUNCTIONS ----------------
 
-st.title("🏥 VITALCARE AI V2")
-st.subheader("Smart Patient Monitoring System")
+def get_patients():
+    return pd.read_sql_query(
+        "SELECT * FROM patients ORDER BY registered_at DESC",
+        conn
+    )
 
-st.info(
-    "A digital platform for patient registration, "
-    "vital-sign recording and health-data visualization."
-)
+
+def get_readings():
+    return pd.read_sql_query("""
+        SELECT readings.*, patients.name
+        FROM readings
+        LEFT JOIN patients
+        ON readings.patient_id = patients.patient_id
+        ORDER BY readings.recorded_at DESC
+    """, conn)
+
 
 # ---------------- SIDEBAR ----------------
 
-st.sidebar.title("Navigation")
+st.sidebar.title("🏥 VITALCARE AI V2")
 
 page = st.sidebar.radio(
     "Select Module",
@@ -68,117 +82,81 @@ page = st.sidebar.radio(
 )
 
 # ---------------- DASHBOARD ----------------
+
 if page == "Dashboard":
-    st.header("🏥 VITALCARE AI V2")
-st.subheader("Smart Patient Monitoring Dashboard")
-st.markdown("---")
 
-# DATABASE RECORDS
-patients = pd.read_sql_query("SELECT * FROM patients", conn)
-readings = pd.read_sql_query("SELECT * FROM readings", conn)
+    st.title("🏥 VITALCARE AI V2")
+    st.subheader("Smart Patient Monitoring System")
 
-# PATIENT STATISTICS
-total_patients = len(patients)
-total_readings = len(readings)
-
-registered_today = 0
-
-if not patients.empty:
-    registered_today = len(
-        patients[
-            patients["registered_at"].astype(str).str[:10]
-            == datetime.now().strftime("%Y-%m-%d")
-        ]
+    st.write(
+        "A digital platform for patient registration, "
+        "vital-sign recording and health-data visualization."
     )
 
-# DASHBOARD METRICS
-col1, col2, col3 = st.columns(3)
+    patients = get_patients()
+    readings = get_readings()
 
-col1.metric("👥 Total Patients", total_patients)
-col2.metric("❤️ Total Readings", total_readings)
-col3.metric("📅 Registered Today", registered_today)
+    total_patients = len(patients)
+    total_readings = len(readings)
 
-st.markdown("---")
+    today = datetime.now().strftime("%Y-%m-%d")
 
-# RECENT PATIENTS
-st.subheader("👤 Recently Registered Patients")
+    if not patients.empty:
+        registered_today = patients[
+            patients["registered_at"].str.startswith(today)
+        ].shape[0]
+    else:
+        registered_today = 0
 
-if patients.empty:
-    st.info("No registered patients available.")
-else:
-    recent_patients = patients.sort_values(
-        "registered_at", ascending=False
-    ).head(5)
+    col1, col2, col3 = st.columns(3)
 
-    st.dataframe(
-        recent_patients[
-            ["patient_id", "name", "age", "gender", "registered_at"]
-        ],
-        use_container_width=True,
-        hide_index=True
-    )
+    col1.metric("Total Patients", total_patients)
+    col2.metric("Total Readings", total_readings)
+    col3.metric("Registered Today", registered_today)
 
-st.markdown("---")
+    st.divider()
 
-# LATEST MONITORING RECORDS
-st.subheader("❤️ Latest Vital Monitoring Records")
+    st.subheader("Recent Patient Registrations")
 
-if readings.empty:
-    st.info("No vital monitoring records available.")
-else:
-    latest_readings = readings.sort_values(
-        "id", ascending=False
-    ).head(5)
+    if not patients.empty:
+        st.dataframe(
+            patients.tail(5),
+            use_container_width=True
+        )
+    else:
+        st.info("No patients registered yet.")
 
-    st.dataframe(
-        latest_readings[
-            ["patient_id", "pulse", "temperature", "recorded_at"]
-        ],
-        use_container_width=True,
-        hide_index=True
-    )
+    st.subheader("Recent Vital Readings")
 
-st.markdown("---")
-
-# SYSTEM MODULES
-st.subheader("⚙️ System Modules")
-
-col1, col2 = st.columns(2)
-
-with col1:
-    st.markdown("""
-    **👤 Patient Management**
-    - Patient Registration
-    - Patient History
-    - Patient Information
-    """)
-
-with col2:
-    st.markdown("""
-    **🩺 Health Monitoring**
-    - Pulse Monitoring
-    - Temperature Monitoring
-    - Health Analysis
-    - Graphical Representation
-    """)
-
-st.success("VITALCARE AI V2 is ready for patient monitoring.")
-
-#---------------- PATIENT REGISTRATION ----------------
+    if not readings.empty:
+        st.dataframe(
+            readings.head(5),
+            use_container_width=True
+        )
+    else:
+        st.info("No vital readings available.")
 
 # ---------------- PATIENT REGISTRATION ----------------
 
 elif page == "Patient Registration":
 
-    st.header("👤 Patient Registration")
+    st.title("👤 Patient Registration")
 
     with st.form("patient_form"):
 
         patient_id = st.text_input("Patient ID")
         name = st.text_input("Patient Name")
-        age = st.number_input("Age", min_value=0, max_value=120)
+
+        age = st.number_input(
+            "Age",
+            min_value=0,
+            max_value=120,
+            value=18
+        )
+
         gender = st.selectbox(
-            "Gender", ["Male", "Female", "Other"]
+            "Gender",
+            ["Male", "Female", "Other"]
         )
 
         submit = st.form_submit_button("Register Patient")
@@ -186,10 +164,13 @@ elif page == "Patient Registration":
         if submit:
 
             if not patient_id.strip() or not name.strip():
+
                 st.error("Please enter Patient ID and Name.")
 
             else:
+
                 try:
+
                     cursor.execute("""
                     INSERT INTO patients
                     VALUES (?, ?, ?, ?, ?)
@@ -206,54 +187,68 @@ elif page == "Patient Registration":
                     st.success("Patient registered successfully!")
 
                 except sqlite3.IntegrityError:
+
                     st.error("Patient ID already exists.")
+
+    st.divider()
+
+    st.subheader("Registered Patients")
+
+    patients = get_patients()
+
+    if not patients.empty:
+        st.dataframe(patients, use_container_width=True)
+    else:
+        st.info("No registered patients.")
 
 # ---------------- VITAL MONITORING ----------------
 
 elif page == "Vital Monitoring":
 
-    st.header("❤️ Patient Vital Monitoring")
+    st.title("❤️ Vital Monitoring")
 
-    patients = pd.read_sql_query(
-        "SELECT * FROM patients", conn
-    )
+    patients = get_patients()
 
     if patients.empty:
 
-        st.warning("Register a patient first.")
+        st.warning("Please register a patient first.")
 
     else:
 
-        patient_id = st.selectbox(
+        patient_options = {
+            f"{row['patient_id']} - {row['name']}":
+            row["patient_id"]
+            for _, row in patients.iterrows()
+        }
+
+        selected = st.selectbox(
             "Select Patient",
-            patients["patient_id"].tolist()
+            list(patient_options.keys())
         )
 
-        patient = patients[
-            patients["patient_id"] == patient_id
-        ].iloc[0]
+        patient_id = patient_options[selected]
 
-        st.write("Patient:", patient["name"])
+        st.subheader("Enter Vital Readings")
 
-        with st.form("vitals_form"):
+        with st.form("vital_form"):
 
             pulse = st.number_input(
                 "Pulse Rate (BPM)",
                 min_value=0.0,
                 max_value=300.0,
-                value=75.0
+                value=72.0
             )
 
             temperature = st.number_input(
-                "Body Temperature (°C)",
+                "Temperature (°C)",
                 min_value=0.0,
                 max_value=50.0,
-                value=36.5
+                value=37.0
             )
 
-            save = st.form_submit_button("Save Readings")
+            submit = st.form_submit_button("Save Reading")
 
-            if save:
+            if submit:
 
                 cursor.execute("""
                 INSERT INTO readings
@@ -268,107 +263,134 @@ elif page == "Vital Monitoring":
 
                 conn.commit()
 
-                st.success("Vital readings saved successfully!")
+                st.success("Vital reading saved successfully!")
 
 # ---------------- PATIENT HISTORY ----------------
 
 elif page == "Patient History":
 
-    st.header("📋 Patient History")
+    st.title("📋 Patient History")
 
-    patients = pd.read_sql_query(
-        "SELECT * FROM patients", conn
-    )
+    patients = get_patients()
 
     if patients.empty:
 
-        st.info("No registered patients.")
+        st.warning("No patient records available.")
 
     else:
 
-        patient_id = st.selectbox(
+        patient_options = {
+            f"{row['patient_id']} - {row['name']}":
+            row["patient_id"]
+            for _, row in patients.iterrows()
+        }
+
+        selected = st.selectbox(
             "Select Patient",
-            patients["patient_id"].tolist()
+            list(patient_options.keys())
         )
 
-        history = pd.read_sql_query(
-            """
+        patient_id = patient_options[selected]
+
+        history = pd.read_sql_query("""
             SELECT pulse, temperature, recorded_at
             FROM readings
             WHERE patient_id = ?
-            ORDER BY id DESC
-            """,
-            conn,
-            params=(patient_id,)
-        )
+            ORDER BY recorded_at DESC
+        """, conn, params=(patient_id,))
 
-        st.subheader("Previous Vital Readings")
+        if not history.empty:
 
-        if history.empty:
-            st.info("No readings available.")
+            st.subheader("Patient Vital History")
+
+            st.dataframe(
+                history,
+                use_container_width=True
+            )
 
         else:
-            st.dataframe(history, use_container_width=True)
+
+            st.info("No readings found for this patient.")
 
 # ---------------- HEALTH ANALYSIS ----------------
 
 elif page == "Health Analysis":
 
-    st.header("🩺 Health Analysis")
+    st.title("🩺 Health Analysis")
 
-    readings = pd.read_sql_query(
-        """
-        SELECT patients.name,
-               readings.pulse,
-               readings.temperature,
-               readings.recorded_at
-        FROM readings
-        JOIN patients
-        ON patients.patient_id = readings.patient_id
-        ORDER BY readings.id DESC
-        """,
-        conn
-    )
+    readings = get_readings()
 
     if readings.empty:
 
-        st.info("No patient readings available.")
+        st.warning("No vital readings available.")
 
     else:
 
-        st.dataframe(
-            readings,
-            use_container_width=True
+        st.subheader("Latest Vital Readings")
+
+        latest = readings.iloc[0]
+
+        col1, col2 = st.columns(2)
+
+        col1.metric(
+            "Pulse Rate",
+            f"{latest['pulse']} BPM"
         )
+
+        col2.metric(
+            "Temperature",
+            f"{latest['temperature']} °C"
+        )
+
+        st.divider()
+
+        st.subheader("Reference Range Information")
+
+        st.info(
+            "For general adult reference information only: "
+            "resting pulse is commonly around 60–100 BPM, "
+            "and body temperature is often around 36.1–37.2 °C. "
+            "Values vary with age, activity and individual factors."
+        )
+
+        if 60 <= latest["pulse"] <= 100:
+            st.success("Latest pulse is within the general adult reference range.")
+        else:
+            st.warning("Latest pulse is outside the general adult reference range.")
+
+        if 36.1 <= latest["temperature"] <= 37.2:
+            st.success("Latest temperature is within the displayed reference range.")
+        else:
+            st.warning("Latest temperature is outside the displayed reference range.")
 
         st.caption(
-            "Recorded values are for monitoring and screening "
-            "only. They do not establish a medical diagnosis."
+            "This software provides reference information only. "
+            "It does not diagnose medical conditions."
         )
 
-# ---------------- GRAPHS ----------------
+# ---------------- GRAPHICAL REPRESENTATION ----------------
 
 elif page == "Graphical Representation":
 
-    st.header("📊 Vital Sign Graphs")
+    st.title("📊 Graphical Representation")
 
-    readings = pd.read_sql_query(
-        "SELECT * FROM readings ORDER BY id",
-        conn
-    )
+    readings = get_readings()
 
     if readings.empty:
 
-        st.info("No readings available for graphs.")
+        st.warning("No readings available to display.")
 
     else:
 
+        st.subheader("Pulse Rate Graph")
+
         fig1 = px.line(
-            readings,
+            readings.sort_values("recorded_at"),
             x="recorded_at",
             y="pulse",
+            color="name",
             markers=True,
-            title="Pulse Rate Monitoring"
+            title="Patient Pulse Monitoring"
         )
 
         st.plotly_chart(
@@ -376,12 +398,15 @@ elif page == "Graphical Representation":
             use_container_width=True
         )
 
+        st.subheader("Temperature Graph")
+
         fig2 = px.line(
-            readings,
+            readings.sort_values("recorded_at"),
             x="recorded_at",
             y="temperature",
+            color="name",
             markers=True,
-            title="Temperature Monitoring"
+            title="Patient Temperature Monitoring"
         )
 
         st.plotly_chart(
@@ -389,116 +414,87 @@ elif page == "Graphical Representation":
             use_container_width=True
         )
 
-# ---------------- CSV REPORT ----------------
+# ---------------- DOWNLOAD REPORTS ----------------
 
 elif page == "Download Reports":
 
-    st.header("📥 Patient Report Centre")
+    st.title("📥 Patient Report Centre")
 
-    st.write("Generate and download patient monitoring reports.")
-
-    patients = pd.read_sql_query(
-        "SELECT * FROM patients", conn
-    )
+    patients = get_patients()
+    readings = get_readings()
 
     if patients.empty:
+
         st.warning("No patient records available.")
 
     else:
 
-        patient_option = st.selectbox(
+        patient_options = {
+            "All Patients": None
+        }
+
+        for _, row in patients.iterrows():
+
+            patient_options[
+                f"{row['patient_id']} - {row['name']}"
+            ] = row["patient_id"]
+
+        selected = st.selectbox(
             "Select Patient",
-            ["All Patients"] + patients["patient_id"].tolist()
+            list(patient_options.keys())
         )
 
-        if patient_option == "All Patients":
+        patient_id = patient_options[selected]
 
-            report = pd.read_sql_query("""
-                SELECT
-                    p.patient_id,
-                    p.name,
-                    p.age,
-                    p.gender,
-                    r.pulse,
-                    r.temperature,
-                    r.recorded_at
-                FROM patients p
-                LEFT JOIN readings r
-                ON p.patient_id = r.patient_id
-                ORDER BY r.id DESC
-            """, conn)
+        if patient_id is not None:
+
+            report = readings[
+                readings["patient_id"] == patient_id
+            ]
 
         else:
 
-            report = pd.read_sql_query("""
-                SELECT
-                    p.patient_id,
-                    p.name,
-                    p.age,
-                    p.gender,
-                    r.pulse,
-                    r.temperature,
-                    r.recorded_at
-                FROM patients p
-                LEFT JOIN readings r
-                ON p.patient_id = r.patient_id
-                WHERE p.patient_id = ?
-                ORDER BY r.id DESC
-            """, conn, params=(patient_option,))
+            report = readings
 
-        st.subheader("Patient Report Preview")
+        st.subheader("Patient Report")
 
         st.dataframe(
             report,
             use_container_width=True
         )
 
-        st.divider()
+        csv_data = report.to_csv(index=False).encode("utf-8")
 
-        col1, col2 = st.columns(2)
+        st.download_button(
+            label="Download CSV Report",
+            data=csv_data,
+            file_name="patient_report.csv",
+            mime="text/csv"
+        )
 
-        with col1:
+        excel_buffer = BytesIO()
 
-            csv_data = report.to_csv(
-                index=False
-            ).encode("utf-8")
+        with pd.ExcelWriter(
+            excel_buffer,
+            engine="openpyxl"
+        ) as writer:
 
-            st.download_button(
-                "📄 Download CSV",
-                csv_data,
-                "VITALCARE_Patient_Report.csv",
-                "text/csv"
+            report.to_excel(
+                writer,
+                index=False,
+                sheet_name="Patient Report"
             )
 
-        with col2:
+        st.download_button(
+            label="Download Excel Report",
+            data=excel_buffer.getvalue(),
+            file_name="patient_report.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
 
-            from io import BytesIO
-
-            excel_buffer = BytesIO()
-
-            with pd.ExcelWriter(
-                excel_buffer,
-                engine="openpyxl"
-            ) as writer:
-
-                report.to_excel(
-                    writer,
-                    index=False,
-                    sheet_name="Patient Report"
-                )
-
-            st.download_button(
-                "📊 Download Excel",
-                excel_buffer.getvalue(),
-                "VITALCARE_Patient_Report.xlsx",
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            )
-
-        st.success("Patient report is ready for download.")
 # ---------------- FOOTER ----------------
 
-st.divider()
+st.sidebar.divider()
 
-st.caption(
-    "VITALCARE AI V2 | Smart Patient Monitoring System"
-)
+st.sidebar.caption("VITALCARE AI V2")
+st.sidebar.caption("Smart Patient Monitoring System")
