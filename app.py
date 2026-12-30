@@ -883,6 +883,8 @@ elif page == "Download Reports":
 
         st.subheader("Report Preview")
 
-        st.dataframe()
+                st.dataframe(
             report,
+            use_container_width=True
+        )
           
