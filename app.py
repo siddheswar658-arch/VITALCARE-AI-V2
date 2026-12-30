@@ -369,10 +369,14 @@ elif page == "Vital Monitoring":
             st.info("No readings available for this patient.")
 
 # ---------------- PATIENT HISTORY ----------------
+# ---------------- PATIENT HISTORY ----------------
 
 elif page == "Patient History":
 
     st.title("📋 Patient History")
+    st.write("View previously recorded patient vital information.")
+
+    st.divider()
 
     patients = get_patients()
 
@@ -395,6 +399,24 @@ elif page == "Patient History":
 
         patient_id = patient_options[selected]
 
+        patient_info = patients[
+            patients["patient_id"] == patient_id
+        ].iloc[0]
+
+        st.divider()
+
+        st.subheader("👤 Patient Information")
+
+        col1, col2, col3 = st.columns(3)
+
+        col1.metric("Patient ID", patient_id)
+        col2.metric("Age", patient_info["age"])
+        col3.metric("Gender", patient_info["gender"])
+
+        st.divider()
+
+        st.subheader("❤️ Vital Reading History")
+
         history = pd.read_sql_query("""
             SELECT pulse, temperature, recorded_at
             FROM readings
@@ -404,16 +426,29 @@ elif page == "Patient History":
 
         if not history.empty:
 
-            st.subheader("Patient Vital History")
+            col1, col2, col3 = st.columns(3)
+
+            col1.metric("Total Records", len(history))
+
+            col2.metric(
+                "Latest Pulse",
+                f"{history.iloc[0]['pulse']} BPM"
+            )
+
+            col3.metric(
+                "Latest Temperature",
+                f"{history.iloc[0]['temperature']} °C"
+            )
 
             st.dataframe(
                 history,
-                use_container_width=True
+                use_container_width=True,
+                hide_index=True
             )
 
         else:
 
-            st.info("No readings found for this patient.")
+            st.info("No vital readings found for this patient.")
 
 # ---------------- HEALTH ANALYSIS ----------------
 
