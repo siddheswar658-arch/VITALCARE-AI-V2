@@ -104,9 +104,6 @@ def get_readings():
 # INTELLIGENT MONITORING ENGINE
 # =====================================================
 
-# Illustrative adult reference thresholds only.
-# These are not clinical decision limits.
-
 PULSE_MIN = 60
 PULSE_MAX = 100
 
@@ -154,7 +151,9 @@ def analyze_patient_history(report):
         status, alerts = assess_reading(row)
 
         statuses.append(status)
-        alert_details.append(", ".join(alerts) if alerts else "None")
+        alert_details.append(
+            ", ".join(alerts) if alerts else "None"
+        )
 
     report["Monitoring Status"] = statuses
     report["Alert Details"] = alert_details
@@ -262,6 +261,8 @@ st.caption(
     "Smart Patient Monitoring and Health Analysis System"
 )
 
+st.divider()
+
 
 # =====================================================
 # SIDEBAR
@@ -288,67 +289,217 @@ st.sidebar.caption("Intelligent Monitoring System")
 
 
 # =====================================================
-# 1. DASHBOARD
+# 1. PROFESSIONAL DASHBOARD
 # =====================================================
 
 if page == "Dashboard":
 
-    st.header("📊 Dashboard")
+    st.header("📊 Hospital Monitoring Dashboard")
 
-    col1, col2, col3 = st.columns(3)
+    st.write(
+        "Centralized overview of patient registrations, "
+        "vital recordings and monitoring assessments."
+    )
+
+    st.divider()
+
+    # AUTOMATIC READING ASSESSMENT
+
+    if not readings.empty:
+
+        dashboard_data = analyze_patient_history(readings)
+
+        total_readings = len(dashboard_data)
+
+        review_count = int(
+            (
+                dashboard_data["Monitoring Status"]
+                == "REVIEW REQUIRED"
+            ).sum()
+        )
+
+        normal_count = int(
+            (
+                dashboard_data["Monitoring Status"]
+                == "WITHIN REFERENCE"
+            ).sum()
+        )
+
+    else:
+
+        dashboard_data = pd.DataFrame()
+
+        total_readings = 0
+        review_count = 0
+        normal_count = 0
+
+    # MAIN STATISTICS
+
+    st.subheader("System Statistics")
+
+    col1, col2, col3, col4 = st.columns(4)
 
     col1.metric(
-        "Registered Patients",
+        "👥 Registered Patients",
         len(patients)
     )
 
     col2.metric(
-        "Total Readings",
-        len(readings)
+        "📊 Total Readings",
+        total_readings
     )
 
-    if not readings.empty:
-
-        latest_time = readings.iloc[0]["recorded_at"]
-
-    else:
-
-        latest_time = "No readings"
-
     col3.metric(
-        "Latest Recording",
-        str(latest_time)
+        "⚠️ Review Required",
+        review_count
+    )
+
+    col4.metric(
+        "✅ Within Reference",
+        normal_count
     )
 
     st.divider()
 
-    st.subheader("Recent Readings")
+    # LATEST ACTIVITY
 
-    if not readings.empty:
+    st.subheader("🕒 Recent Monitoring Activity")
+
+    if not dashboard_data.empty:
+
+        recent = dashboard_data.head(10).copy()
+
+        display_columns = [
+            col for col in [
+                "patient_id",
+                "name",
+                "pulse",
+                "temperature",
+                "recorded_at",
+                "Monitoring Status"
+            ]
+            if col in recent.columns
+        ]
 
         st.dataframe(
-            readings.head(10),
+            recent[display_columns],
+            use_container_width=True,
+            hide_index=True
+        )
+
+    else:
+
+        st.info("No monitoring activity recorded yet.")
+
+    st.divider()
+
+    # MONITORING STATUS OVERVIEW
+
+    st.subheader("📈 Monitoring Status Overview")
+
+    if total_readings > 0:
+
+        status_data = pd.DataFrame({
+            "Status": [
+                "Within Reference",
+                "Review Required"
+            ],
+            "Readings": [
+                normal_count,
+                review_count
+            ]
+        })
+
+        fig = px.pie(
+            status_data,
+            names="Status",
+            values="Readings",
+            hole=0.55,
+            title="Distribution of Monitoring Assessments"
+        )
+
+        st.plotly_chart(
+            fig,
             use_container_width=True
         )
 
     else:
 
-        st.info("No readings available.")
+        st.info("Status distribution will appear after readings are recorded.")
 
     st.divider()
 
-    st.subheader("Registered Patients")
+    # PATIENT-WISE OVERVIEW
+
+    st.subheader("👤 Patient-wise Monitoring Overview")
 
     if not patients.empty:
 
+        patient_summary = []
+
+        for _, patient in patients.iterrows():
+
+            patient_id = patient["patient_id"]
+
+            patient_readings = dashboard_data[
+                dashboard_data["patient_id"] == patient_id
+            ] if not dashboard_data.empty else pd.DataFrame()
+
+            patient_summary.append({
+
+                "Patient ID": patient_id,
+
+                "Patient Name": patient["name"],
+
+                "Total Readings": len(patient_readings),
+
+                "Readings Requiring Review": (
+                    int(
+                        (
+                            patient_readings["Monitoring Status"]
+                            == "REVIEW REQUIRED"
+                        ).sum()
+                    )
+                    if not patient_readings.empty
+                    else 0
+                )
+
+            })
+
+        summary_df = pd.DataFrame(patient_summary)
+
         st.dataframe(
-            patients,
-            use_container_width=True
+            summary_df,
+            use_container_width=True,
+            hide_index=True
         )
 
     else:
 
-        st.info("No patients registered.")
+        st.info("No registered patients available.")
+
+    st.divider()
+
+    # LATEST DATABASE UPDATE
+
+    st.subheader("Database Activity")
+
+    if not readings.empty:
+
+        latest_time = readings["recorded_at"].max()
+
+        st.info(
+            f"Latest recorded monitoring activity: {latest_time}"
+        )
+
+    else:
+
+        st.info("Waiting for the first vital reading.")
+
+    st.caption(
+        "Monitoring assessments use illustrative adult reference "
+        "thresholds and are not medical diagnoses."
+    )
 
 
 # =====================================================
@@ -762,46 +913,4 @@ elif page == "Download Reports":
                 index=False
             ).encode("utf-8")
 
-            st.download_button(
-                "📄 Download CSV Report",
-                csv_data,
-                file_name="patient_report.csv",
-                mime="text/csv",
-                use_container_width=True
-            )
-
-            excel_buffer = BytesIO()
-
-            with pd.ExcelWriter(
-                excel_buffer,
-                engine="openpyxl"
-            ) as writer:
-
-                report.to_excel(
-                    writer,
-                    index=False,
-                    sheet_name="Patient Report"
-                )
-
-            st.download_button(
-                "📊 Download Excel Report",
-                excel_buffer.getvalue(),
-                file_name="patient_report.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                use_container_width=True
-            )
-
-        else:
-
-            st.info("No readings available for report generation.")
-
-
-# =====================================================
-# FOOTER
-# =====================================================
-
-st.divider()
-
-st.caption(
-    "VITALCARE AI V2 | Intelligent Patient Monitoring System"
-)
+            st.download_bu
