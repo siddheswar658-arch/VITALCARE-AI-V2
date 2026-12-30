@@ -71,41 +71,119 @@ page = st.sidebar.radio(
 
 if page == "Dashboard":
 
-    st.header("System Dashboard")
+st.header("🏥 VITALCARE AI V2")
+st.subheader("Smart Patient Monitoring Dashboard")
 
-    patients = pd.read_sql_query(
-        "SELECT * FROM patients", conn
-    )
+st.markdown("---")
 
-    readings = pd.read_sql_query(
-        "SELECT * FROM readings", conn
-    )
+# DATABASE RECORDS
+patients = pd.read_sql_query(
+    "SELECT * FROM patients", conn
+)
 
-    col1, col2, col3 = st.columns(3)
+readings = pd.read_sql_query(
+    "SELECT * FROM readings", conn
+)
 
-    col1.metric("Total Patients", len(patients))
-    col2.metric("Total Readings", len(readings))
+# PATIENT STATISTICS
+total_patients = len(patients)
+total_readings = len(readings)
 
-    col3.metric(
-        "Registered Today",
-        len(patients[
-            patients["registered_at"].str[:10]
+if not patients.empty:
+    registered_today = len(
+        patients[
+            patients["registered_at"].astype(str).str[:10]
             == datetime.now().strftime("%Y-%m-%d")
-        ]) if not patients.empty else 0
+        ]
+    )
+else:
+    registered_today = 0
+
+# DASHBOARD METRICS
+col1, col2, col3 = st.columns(3)
+
+col1.metric(
+    "👥 Total Patients",
+    total_patients
+)
+
+col2.metric(
+    "❤️ Total Readings",
+    total_readings
+)
+
+col3.metric(
+    "📅 Registered Today",
+    registered_today
+)
+
+st.markdown("---")
+
+# RECENT PATIENTS
+st.subheader("👤 Recently Registered Patients")
+
+if patients.empty:
+    st.info("No registered patients available.")
+else:
+    recent_patients = patients.sort_values(
+        "registered_at",
+        ascending=False
+    ).head(5)
+
+    st.dataframe(
+        recent_patients[
+            ["patient_id", "name", "age", "gender", "registered_at"]
+        ],
+        use_container_width=True,
+        hide_index=True
     )
 
-    st.subheader("System Features")
+st.markdown("---")
 
+# LATEST MONITORING RECORDS
+st.subheader("❤️ Latest Vital Monitoring Records")
+
+if readings.empty:
+    st.info("No vital monitoring records available.")
+else:
+    latest_readings = readings.sort_values(
+        "id",
+        ascending=False
+    ).head(5)
+
+    st.dataframe(
+        latest_readings[
+            ["patient_id", "pulse", "temperature", "recorded_at"]
+        ],
+        use_container_width=True,
+        hide_index=True
+    )
+
+st.markdown("---")
+
+# SYSTEM MODULES
+st.subheader("⚙️ System Modules")
+
+col1, col2 = st.columns(2)
+
+with col1:
     st.markdown("""
-    - 👤 Patient Registration
-    - ❤️ Pulse Monitoring
-    - 🌡️ Temperature Monitoring
-    - 📋 Patient History
-    - 🩺 Health Analysis
-    - 📊 Graphical Representation
-    - 📥 CSV Report Download
+    **👤 Patient Management**
+    - Patient Registration
+    - Patient History
+    - Patient Information
     """)
 
+with col2:
+    st.markdown("""
+    **🩺 Health Monitoring**
+    - Pulse Monitoring
+    - Temperature Monitoring
+    - Health Analysis
+    - Graphical Representation
+    """)
+
+st.success("VITALCARE AI V2 is ready for patient monitoring.")
 # ---------------- PATIENT REGISTRATION ----------------
 
 elif page == "Patient Registration":
