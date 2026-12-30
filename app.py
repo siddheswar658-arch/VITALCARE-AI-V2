@@ -6,7 +6,9 @@ from io import BytesIO
 from supabase import create_client
 
 
-# ---------------- PAGE CONFIGURATION ----------------
+# =====================================================
+# 1. PAGE CONFIGURATION
+# =====================================================
 
 st.set_page_config(
     page_title="VITALCARE AI V2",
@@ -15,9 +17,13 @@ st.set_page_config(
 )
 
 
-# ---------------- SUPABASE CONNECTION ----------------
+# =====================================================
+# 2. SUPABASE CONNECTION
+# =====================================================
+
 @st.cache_resource
 def connect_supabase():
+
     url = st.secrets["SUPABASE_URL"].strip().rstrip("/")
     url = url.split("/rest/v1")[0]
 
@@ -28,15 +34,19 @@ def connect_supabase():
 
 try:
     supabase = connect_supabase()
+
 except Exception as e:
-    st.error("Unable to connect to Supabase.")
-    st.info("Check the Supabase URL and publishable key in Streamlit Secrets.")
+    st.error("Supabase connection failed.")
+    st.error(str(e))
     st.stop()
 
 
-# ---------------- DATABASE FUNCTIONS ----------------
+# =====================================================
+# 3. DATABASE FUNCTIONS
+# =====================================================
 
 def get_patients():
+
     try:
         response = (
             supabase.table("patients")
@@ -48,11 +58,12 @@ def get_patients():
         return pd.DataFrame(response.data)
 
     except Exception as e:
-        st.error(f"Unable to load patients: {e}")
+        st.error(f"Patient database error: {e}")
         return pd.DataFrame()
 
 
 def get_readings():
+
     try:
         response = (
             supabase.table("readings")
@@ -81,17 +92,15 @@ def get_readings():
         return readings
 
     except Exception as e:
-        st.error(f"Unable to load readings: {e}")
+        st.error(f"Reading database error: {e}")
         return pd.DataFrame()
 
 
 def patient_selector(patients):
-    if patients.empty:
-        st.warning("No patients registered yet.")
-        return None
 
     options = {
-        f"{row['name']} ({row['patient_id']})": row["patient_id"]
+        f"{row['name']} ({row['patient_id']})":
+        row["patient_id"]
         for _, row in patients.iterrows()
     }
 
@@ -103,9 +112,15 @@ def patient_selector(patients):
     return options[selected]
 
 
-# ---------------- SIDEBAR ----------------
+# =====================================================
+# 4. SIDEBAR NAVIGATION
+# =====================================================
 
 st.sidebar.title("🏥 VITALCARE AI V2")
+
+st.sidebar.caption("Smart Patient Monitoring System")
+
+st.sidebar.divider()
 
 page = st.sidebar.radio(
     "Navigation",
@@ -120,57 +135,119 @@ page = st.sidebar.radio(
     ]
 )
 
+st.sidebar.divider()
 
-# ---------------- DASHBOARD ----------------
+st.sidebar.caption("Version 2.0 | 2026")
+
+
+# =====================================================
+# 5. DASHBOARD
+# =====================================================
 
 if page == "Dashboard":
 
     st.title("🏥 VITALCARE AI V2")
-    st.subheader("Smart Patient Monitoring System")
+
+    st.subheader(
+        "Smart Patient Monitoring and Health Analysis System"
+    )
+
+    st.write(
+        "Monitor patient vital measurements, "
+        "review historical records and identify unusual readings."
+    )
 
     patients = get_patients()
     readings = get_readings()
 
+    total_patients = len(patients)
+    total_readings = len(readings)
+
     col1, col2, col3 = st.columns(3)
 
     with col1:
-        st.metric("Total Patients", len(patients))
+        st.metric(
+            "Registered Patients",
+            total_patients
+        )
 
     with col2:
-        st.metric("Total Readings", len(readings))
+        st.metric(
+            "Monitoring Records",
+            total_readings
+        )
 
     with col3:
-        st.metric("Monitoring System", "Active")
+        st.metric(
+            "System Status",
+            "Connected"
+        )
 
     st.divider()
 
-    st.subheader("Recent Patient Readings")
+    st.subheader("Recent Monitoring Activity")
 
     if not readings.empty:
+
+        recent = readings.head(10)
+
         st.dataframe(
-            readings.head(10),
-            use_container_width=True
+            recent,
+            use_container_width=True,
+            hide_index=True
         )
+
     else:
-        st.info("No patient readings available.")
+
+        st.info("No monitoring records available.")
+
+    st.divider()
+
+    st.subheader("Patient Overview")
+
+    if not patients.empty:
+
+        st.dataframe(
+            patients[
+                ["patient_id", "name", "age", "gender"]
+            ],
+            use_container_width=True,
+            hide_index=True
+        )
+
+    else:
+
+        st.info("No patients registered yet.")
 
 
-# ---------------- PATIENT REGISTRATION ----------------
+# =====================================================
+# 6. PATIENT REGISTRATION
+# =====================================================
 
 elif page == "Patient Registration":
 
     st.title("👤 Patient Registration")
-    st.write("Register and manage patient information.")
+
+    st.write(
+        "Register and manage patient information."
+    )
 
     st.divider()
 
-    with st.form("patient_form"):
+    with st.form("patient_registration_form"):
 
         col1, col2 = st.columns(2)
 
         with col1:
-            patient_id = st.text_input("Patient ID")
-            name = st.text_input("Patient Name")
+
+            patient_id = st.text_input(
+                "Patient ID"
+            )
+
+            name = st.text_input(
+                "Patient Name"
+            )
+
             age = st.number_input(
                 "Age",
                 min_value=0,
@@ -179,9 +256,18 @@ elif page == "Patient Registration":
             )
 
         with col2:
+
             gender = st.selectbox(
                 "Gender",
                 ["Select", "Male", "Female", "Other"]
+            )
+
+            phone = st.text_input(
+                "Phone Number"
+            )
+
+            address = st.text_area(
+                "Address"
             )
 
         submitted = st.form_submit_button(
@@ -192,24 +278,43 @@ elif page == "Patient Registration":
         if submitted:
 
             if not patient_id.strip() or not name.strip():
-                st.warning("Please enter Patient ID and Patient Name.")
+
+                st.warning(
+                    "Patient ID and Name are required."
+                )
 
             elif gender == "Select":
-                st.warning("Please select gender.")
+
+                st.warning(
+                    "Please select gender."
+                )
 
             else:
+
                 try:
+
                     supabase.table("patients").insert({
+
                         "patient_id": patient_id.strip(),
                         "name": name.strip(),
                         "age": age,
-                        "gender": gender
+                        "gender": gender,
+                        "phone": phone.strip() or None,
+                        "address": address.strip() or None
+
                     }).execute()
 
-                    st.success("Patient registered successfully!")
+                    st.success(
+                        "Patient registered successfully!"
+                    )
 
                 except Exception as e:
-                    st.error(f"Registration failed: {e}")
+
+                    st.error(
+                        "Patient registration failed."
+                    )
+
+                    st.error(str(e))
 
     st.divider()
 
@@ -218,155 +323,117 @@ elif page == "Patient Registration":
     patients = get_patients()
 
     if not patients.empty:
+
         st.dataframe(
             patients,
-            use_container_width=True
+            use_container_width=True,
+            hide_index=True
         )
+
     else:
-        st.info("No patients registered yet.")
+
+        st.info("No registered patients found.")
 
 
-# ---------------- VITAL MONITORING ----------------
-
-# ---------------- VITAL MONITORING ----------------
+# =====================================================
+# 7. VITAL MONITORING
+# =====================================================
 
 elif page == "Vital Monitoring":
 
     st.title("❤️ Vital Monitoring")
-    st.subheader("Patient Vital Signs Management")
 
-    st.write(
-        "Record, store and review patient vital measurements."
+    st.subheader(
+        "Patient Vital Signs Management"
     )
 
-    st.divider()
+    st.write(
+        "Record and monitor patient vital measurements."
+    )
 
     patients = get_patients()
 
     if patients.empty:
-        st.warning("No registered patients available.")
-        st.stop()
 
-    patient_id = patient_selector(patients)
-
-    patient = patients[
-        patients["patient_id"] == patient_id
-    ].iloc[0]
-
-    st.info(
-        f"Patient: {patient['name']} | "
-        f"Patient ID: {patient_id}"
-    )
-
-    st.divider()
-
-    st.subheader("Record Vital Measurements")
-
-    with st.form("vital_monitoring_form"):
-
-        col1, col2 = st.columns(2)
-
-        with col1:
-            pulse = st.number_input(
-                "Pulse Rate (BPM)",
-                min_value=1.0,
-                max_value=300.0,
-                value=72.0,
-                step=1.0
-            )
-
-        with col2:
-            temperature = st.number_input(
-                "Body Temperature (°C)",
-                min_value=25.0,
-                max_value=45.0,
-                value=37.0,
-                step=0.1,
-                format="%.1f"
-            )
-
-        submitted = st.form_submit_button(
-            "💾 Save Vital Reading",
-            use_container_width=True
+        st.warning(
+            "Register a patient before recording vital signs."
         )
-
-    if submitted:
-
-        try:
-
-            supabase.table("readings").insert({
-                "patient_id": patient_id,
-                "pulse": pulse,
-                "temperature": temperature,
-                "recorded_at": datetime.now().astimezone().isoformat()
-            }).execute()
-
-            st.success("Vital reading saved successfully!")
-
-        except Exception as e:
-
-            st.error("Unable to save vital reading.")
-            st.error(str(e))
-
-    st.divider()
-
-    st.subheader("Latest Monitoring Record")
-
-    readings = get_readings()
-
-    if not readings.empty:
-
-        patient_readings = readings[
-            readings["patient_id"] == patient_id
-        ].copy()
-
-        if not patient_readings.empty:
-
-            latest = patient_readings.iloc[0]
-
-            col1, col2, col3 = st.columns(3)
-
-            with col1:
-                st.metric(
-                    "Pulse Rate",
-                    f"{latest['pulse']} BPM"
-                )
-
-            with col2:
-                st.metric(
-                    "Temperature",
-                    f"{latest['temperature']} °C"
-                )
-
-            with col3:
-                st.metric(
-                    "Monitoring Records",
-                    len(patient_readings)
-                )
-
-            st.caption(
-                f"Last recorded: {latest['recorded_at']}"
-            )
-
-        else:
-
-            st.info("No monitoring records for this patient.")
 
     else:
 
-        st.info("No monitoring records available.")
-# ---------------- PATIENT HISTORY ----------------
-
-elif page == "Patient History":
-
-    st.title("📋 Patient History")
-    st.write("View previously recorded patient readings.")
-
-    patients = get_patients()
-
-    if not patients.empty:
-
         patient_id = patient_selector(patients)
+
+        patient = patients[
+            patients["patient_id"] == patient_id
+        ].iloc[0]
+
+        st.info(
+            f"Patient: {patient['name']} | "
+            f"Patient ID: {patient_id}"
+        )
+
+        st.divider()
+
+        st.subheader("Record Vital Measurements")
+
+        with st.form("vital_monitoring_form"):
+
+            col1, col2 = st.columns(2)
+
+            with col1:
+
+                pulse = st.number_input(
+                    "Pulse Rate (BPM)",
+                    min_value=1.0,
+                    max_value=300.0,
+                    value=72.0
+                )
+
+            with col2:
+
+                temperature = st.number_input(
+                    "Body Temperature (°C)",
+                    min_value=25.0,
+                    max_value=45.0,
+                    value=37.0,
+                    step=0.1,
+                    format="%.1f"
+                )
+
+            submitted = st.form_submit_button(
+                "Save Vital Reading",
+                use_container_width=True
+            )
+
+        if submitted:
+
+            try:
+
+                supabase.table("readings").insert({
+
+                    "patient_id": patient_id,
+                    "pulse": pulse,
+                    "temperature": temperature,
+                    "recorded_at":
+                    datetime.now().astimezone().isoformat()
+
+                }).execute()
+
+                st.success(
+                    "Vital reading saved successfully!"
+                )
+
+            except Exception as e:
+
+                st.error(
+                    "Unable to save vital reading."
+                )
+
+                st.error(str(e))
+
+        st.divider()
+
+        st.subheader("Latest Monitoring Record")
 
         readings = get_readings()
 
@@ -376,124 +443,367 @@ elif page == "Patient History":
                 readings["patient_id"] == patient_id
             ]
 
-            st.divider()
-            st.subheader("Patient Reading History")
-
             if not history.empty:
-                st.dataframe(
-                    history,
-                    use_container_width=True
-                )
-            else:
-                st.info("No history available for this patient.")
 
-        else:
-            st.info("No readings available.")
+                latest = history.iloc[0]
+
+                col1, col2, col3 = st.columns(3)
+
+                col1.metric(
+                    "Pulse Rate",
+                    f"{latest['pulse']} BPM"
+                )
+
+                col2.metric(
+                    "Temperature",
+                    f"{latest['temperature']} °C"
+                )
+
+                col3.metric(
+                    "Total Records",
+                    len(history)
+                )
+
+                st.caption(
+                    f"Last recorded: {latest['recorded_at']}"
+                )
+
+            else:
+
+                st.info(
+                    "No monitoring records for this patient."
+                )
+
+
+# =====================================================
+# 8. PATIENT HISTORY
+# =====================================================
+
+elif page == "Patient History":
+
+    st.title("📋 Patient History")
+
+    st.subheader(
+        "Patient Monitoring Records"
+    )
+
+    patients = get_patients()
+
+    if patients.empty:
+
+        st.warning("No registered patients available.")
 
     else:
-        st.info("No registered patients found.")
+
+        patient_id = patient_selector(patients)
+
+        patient = patients[
+            patients["patient_id"] == patient_id
+        ].iloc[0]
+
+        st.info(
+            f"Patient: {patient['name']} | "
+            f"Patient ID: {patient_id}"
+        )
+
+        readings = get_readings()
+
+        if readings.empty:
+
+            st.info("No monitoring records available.")
+
+        else:
+
+            history = readings[
+                readings["patient_id"] == patient_id
+            ].copy()
+
+            if history.empty:
+
+                st.info(
+                    "No history found for this patient."
+                )
+
+            else:
+
+                history["recorded_at"] = pd.to_datetime(
+                    history["recorded_at"]
+                )
+
+                history = history.sort_values(
+                    "recorded_at",
+                    ascending=False
+                )
+
+                st.divider()
+
+                st.subheader("Monitoring Summary")
+
+                col1, col2, col3 = st.columns(3)
+
+                col1.metric(
+                    "Total Records",
+                    len(history)
+                )
+
+                col2.metric(
+                    "Average Pulse",
+                    f"{history['pulse'].mean():.1f} BPM"
+                )
+
+                col3.metric(
+                    "Average Temperature",
+                    f"{history['temperature'].mean():.1f} °C"
+                )
+
+                st.divider()
+
+                st.subheader("Complete Reading History")
+
+                st.dataframe(
+                    history[
+                        [
+                            "patient_id",
+                            "pulse",
+                            "temperature",
+                            "recorded_at"
+                        ]
+                    ],
+                    use_container_width=True,
+                    hide_index=True
+                )
+
+                st.divider()
+
+                st.subheader("Filter Records by Date")
+
+                min_date = history[
+                    "recorded_at"
+                ].min().date()
+
+                max_date = history[
+                    "recorded_at"
+                ].max().date()
+
+                col1, col2 = st.columns(2)
+
+                with col1:
+
+                    start_date = st.date_input(
+                        "From Date",
+                        value=min_date
+                    )
+
+                with col2:
+
+                    end_date = st.date_input(
+                        "To Date",
+                        value=max_date
+                    )
+
+                if start_date > end_date:
+
+                    st.warning(
+                        "Start date cannot be after end date."
+                    )
+
+                else:
+
+                    filtered = history[
+                        (
+                            history["recorded_at"].dt.date
+                            >= start_date
+                        )
+                        &
+                        (
+                            history["recorded_at"].dt.date
+                            <= end_date
+                        )
+                    ]
+
+                    st.write(
+                        f"Records found: {len(filtered)}"
+                    )
+
+                    st.dataframe(
+                        filtered,
+                        use_container_width=True,
+                        hide_index=True
+                    )
 
 
-# ---------------- HEALTH ANALYSIS ----------------
+# =====================================================
+# 9. HEALTH ANALYSIS
+# =====================================================
 
 elif page == "Health Analysis":
 
     st.title("🩺 Health Analysis")
-    st.write("View general observations based on recorded vital signs.")
+
+    st.write(
+        "Review vital measurements and identify "
+        "readings outside general reference ranges."
+    )
 
     patients = get_patients()
     readings = get_readings()
 
-    if not patients.empty and not readings.empty:
+    if patients.empty or readings.empty:
+
+        st.info(
+            "Patient information and monitoring readings "
+            "are required for analysis."
+        )
+
+    else:
 
         patient_id = patient_selector(patients)
 
-        patient_readings = readings[
+        history = readings[
             readings["patient_id"] == patient_id
-        ]
+        ].copy()
 
-        if not patient_readings.empty:
+        if history.empty:
 
-            latest = patient_readings.iloc[0]
+            st.info(
+                "No readings available for this patient."
+            )
 
-            pulse = latest["pulse"]
-            temperature = latest["temperature"]
+        else:
+
+            latest = history.iloc[0]
+
+            pulse = float(latest["pulse"])
+            temperature = float(latest["temperature"])
 
             st.divider()
 
+            st.subheader("Latest Vital Measurements")
+
             col1, col2 = st.columns(2)
 
-            with col1:
-                st.metric("Latest Pulse Rate", f"{pulse} BPM")
+            col1.metric(
+                "Pulse Rate",
+                f"{pulse:.1f} BPM"
+            )
 
-            with col2:
-                st.metric(
-                    "Latest Temperature",
-                    f"{temperature} °C"
+            col2.metric(
+                "Temperature",
+                f"{temperature:.1f} °C"
+            )
+
+            st.divider()
+
+            st.subheader("Monitoring Observations")
+
+            if 60 <= pulse <= 100:
+
+                st.success(
+                    "Pulse is within the general adult reference range."
+                )
+
+            else:
+
+                st.warning(
+                    "Pulse is outside the general adult reference range. "
+                    "Further assessment may be required."
+                )
+
+            if 36.1 <= temperature <= 37.2:
+
+                st.success(
+                    "Temperature is within the general reference range."
+                )
+
+            else:
+
+                st.warning(
+                    "Temperature is outside the general reference range. "
+                    "Further assessment may be required."
                 )
 
             st.divider()
 
-            st.subheader("General Observations")
+            st.subheader("Historical Averages")
 
-            if 60 <= pulse <= 100:
-                st.success("Pulse is within the general adult reference range.")
-            else:
-                st.warning("Pulse is outside the general adult reference range.")
+            col1, col2 = st.columns(2)
 
-            if 36.1 <= temperature <= 37.2:
-                st.success("Temperature is within the general reference range.")
-            else:
-                st.warning("Temperature is outside the general reference range.")
-
-            st.caption(
-                "These are general reference observations, not a medical diagnosis. "
-                "Interpretation depends on individual circumstances."
+            col1.metric(
+                "Average Pulse",
+                f"{history['pulse'].mean():.1f} BPM"
             )
 
-        else:
-            st.info("No readings available for this patient.")
+            col2.metric(
+                "Average Temperature",
+                f"{history['temperature'].mean():.1f} °C"
+            )
 
-    else:
-        st.info("Patient and reading data are required for analysis.")
+            st.caption(
+                "Reference ranges are general adult examples, "
+                "not universal clinical limits. Age, medical history "
+                "and individual circumstances affect interpretation. "
+                "This system does not provide a medical diagnosis."
+            )
 
 
-# ---------------- GRAPHICAL REPRESENTATION ----------------
+# =====================================================
+# 10. GRAPHICAL REPRESENTATION
+# =====================================================
 
 elif page == "Graphical Representation":
 
     st.title("📊 Graphical Representation")
-    st.write("Visualize patient vital readings.")
+
+    st.write(
+        "Visualize patient vital measurements over time."
+    )
 
     patients = get_patients()
     readings = get_readings()
 
-    if not patients.empty and not readings.empty:
+    if patients.empty or readings.empty:
+
+        st.info(
+            "Patient and reading data are required."
+        )
+
+    else:
 
         patient_id = patient_selector(patients)
 
-        patient_readings = readings[
+        history = readings[
             readings["patient_id"] == patient_id
         ].copy()
 
-        if not patient_readings.empty:
+        if history.empty:
 
-            patient_readings["recorded_at"] = pd.to_datetime(
-                patient_readings["recorded_at"]
+            st.info(
+                "No graphical data available."
             )
 
-            patient_readings = patient_readings.sort_values(
+        else:
+
+            history["recorded_at"] = pd.to_datetime(
+                history["recorded_at"]
+            )
+
+            history = history.sort_values(
                 "recorded_at"
             )
 
             st.divider()
 
             pulse_chart = px.line(
-                patient_readings,
+                history,
                 x="recorded_at",
                 y="pulse",
-                title="Pulse Rate Monitoring",
-                markers=True
+                markers=True,
+                title="Pulse Rate Trend"
+            )
+
+            pulse_chart.update_layout(
+                xaxis_title="Recorded Time",
+                yaxis_title="Pulse (BPM)"
             )
 
             st.plotly_chart(
@@ -502,11 +812,16 @@ elif page == "Graphical Representation":
             )
 
             temperature_chart = px.line(
-                patient_readings,
+                history,
                 x="recorded_at",
                 y="temperature",
-                title="Temperature Monitoring",
-                markers=True
+                markers=True,
+                title="Temperature Trend"
+            )
+
+            temperature_chart.update_layout(
+                xaxis_title="Recorded Time",
+                yaxis_title="Temperature (°C)"
             )
 
             st.plotly_chart(
@@ -514,28 +829,34 @@ elif page == "Graphical Representation":
                 use_container_width=True
             )
 
-        else:
-            st.info("No readings available for graphical representation.")
 
-    else:
-        st.info("Patient and reading data are required.")
-
-
-# ---------------- DOWNLOAD REPORTS ----------------
+# =====================================================
+# 11. DOWNLOAD REPORTS
+# =====================================================
 
 elif page == "Download Reports":
 
     st.title("📥 Download Reports")
-    st.write("View and download patient monitoring reports.")
+
+    st.write(
+        "Generate and download patient monitoring reports."
+    )
 
     patients = get_patients()
     readings = get_readings()
 
-    if not readings.empty:
+    if readings.empty:
+
+        st.info(
+            "No monitoring records available for reports."
+        )
+
+    else:
 
         options = ["All Patients"]
 
         if not patients.empty:
+
             options += [
                 f"{row['name']} ({row['patient_id']})"
                 for _, row in patients.iterrows()
@@ -546,16 +867,17 @@ elif page == "Download Reports":
             options
         )
 
-        if selected != "All Patients":
+        if selected == "All Patients":
+
+            report = readings.copy()
+
+        else:
 
             patient_id = selected.split("(")[-1].replace(")", "")
 
             report = readings[
                 readings["patient_id"] == patient_id
-            ]
-
-        else:
-            report = readings.copy()
+            ].copy()
 
         st.divider()
 
@@ -563,47 +885,4 @@ elif page == "Download Reports":
 
         st.dataframe(
             report,
-            use_container_width=True
-        )
-
-        csv_data = report.to_csv(index=False).encode("utf-8")
-
-        st.download_button(
-            "Download CSV Report",
-            data=csv_data,
-            file_name="vitalcare_patient_report.csv",
-            mime="text/csv",
-            use_container_width=True
-        )
-
-        excel_buffer = BytesIO()
-
-        with pd.ExcelWriter(
-            excel_buffer,
-            engine="openpyxl"
-        ) as writer:
-            report.to_excel(
-                writer,
-                index=False,
-                sheet_name="Patient Report"
-            )
-
-        st.download_button(
-            "Download Excel Report",
-            data=excel_buffer.getvalue(),
-            file_name="vitalcare_patient_report.xlsx",
-            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            use_container_width=True
-        )
-
-    else:
-        st.info("No readings available to download.")
-
-
-# ---------------- FOOTER ----------------
-
-st.divider()
-
-st.caption(
-    "© 2026 VITALCARE AI V2 | Smart Patient Monitoring System"
-)
+          
