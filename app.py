@@ -169,35 +169,48 @@ if page == "Dashboard":
         "VITALCARE AI V2 | Smart Patient Monitoring System"
     )
 # ---------------- PATIENT REGISTRATION ----------------
+# ---------------- PATIENT REGISTRATION ----------------
 
 elif page == "Patient Registration":
 
     st.title("👤 Patient Registration")
+    st.write("Register and manage patient information.")
+
+    st.divider()
+
+    st.subheader("New Patient Details")
 
     with st.form("patient_form"):
 
-        patient_id = st.text_input("Patient ID")
-        name = st.text_input("Patient Name")
+        col1, col2 = st.columns(2)
 
-        age = st.number_input(
-            "Age",
-            min_value=0,
-            max_value=120,
-            value=18
+        with col1:
+            patient_id = st.text_input("Patient ID")
+            name = st.text_input("Patient Name")
+
+        with col2:
+            age = st.number_input(
+                "Age",
+                min_value=0,
+                max_value=120,
+                value=18
+            )
+
+            gender = st.selectbox(
+                "Gender",
+                ["Male", "Female", "Other"]
+            )
+
+        submit = st.form_submit_button(
+            "➕ Register Patient",
+            use_container_width=True
         )
-
-        gender = st.selectbox(
-            "Gender",
-            ["Male", "Female", "Other"]
-        )
-
-        submit = st.form_submit_button("Register Patient")
 
         if submit:
 
             if not patient_id.strip() or not name.strip():
 
-                st.error("Please enter Patient ID and Name.")
+                st.error("Please enter Patient ID and Patient Name.")
 
             else:
 
@@ -224,14 +237,23 @@ elif page == "Patient Registration":
 
     st.divider()
 
-    st.subheader("Registered Patients")
+    st.subheader("📋 Registered Patient Records")
 
     patients = get_patients()
 
     if not patients.empty:
-        st.dataframe(patients, use_container_width=True)
+
+        st.metric("Total Registered Patients", len(patients))
+
+        st.dataframe(
+            patients,
+            use_container_width=True,
+            hide_index=True
+        )
+
     else:
-        st.info("No registered patients.")
+
+        st.info("No registered patients available.")
 
 # ---------------- VITAL MONITORING ----------------
 
