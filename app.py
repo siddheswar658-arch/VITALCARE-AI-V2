@@ -228,76 +228,133 @@ elif page == "Patient Registration":
 
 # ---------------- VITAL MONITORING ----------------
 
+# ---------------- VITAL MONITORING ----------------
+
 elif page == "Vital Monitoring":
 
     st.title("❤️ Vital Monitoring")
-    st.write("Record patient vital signs.")
+    st.subheader("Patient Vital Signs Management")
+
+    st.write(
+        "Record, store and review patient vital measurements."
+    )
+
+    st.divider()
 
     patients = get_patients()
 
-    if not patients.empty:
+    if patients.empty:
+        st.warning("No registered patients available.")
+        st.stop()
 
-        patient_id = patient_selector(patients)
+    patient_id = patient_selector(patients)
 
-        st.divider()
+    patient = patients[
+        patients["patient_id"] == patient_id
+    ].iloc[0]
+
+    st.info(
+        f"Patient: {patient['name']} | "
+        f"Patient ID: {patient_id}"
+    )
+
+    st.divider()
+
+    st.subheader("Record Vital Measurements")
+
+    with st.form("vital_monitoring_form"):
 
         col1, col2 = st.columns(2)
 
         with col1:
             pulse = st.number_input(
                 "Pulse Rate (BPM)",
-                min_value=0.0,
+                min_value=1.0,
                 max_value=300.0,
-                value=72.0
+                value=72.0,
+                step=1.0
             )
 
         with col2:
             temperature = st.number_input(
                 "Body Temperature (°C)",
-                min_value=0.0,
-                max_value=50.0,
-                value=37.0
+                min_value=25.0,
+                max_value=45.0,
+                value=37.0,
+                step=0.1,
+                format="%.1f"
             )
 
-        if st.button("Save Vital Reading", use_container_width=True):
+        submitted = st.form_submit_button(
+            "💾 Save Vital Reading",
+            use_container_width=True
+        )
 
-            try:
-                supabase.table("readings").insert({
-                    "patient_id": patient_id,
-                    "pulse": pulse,
-                    "temperature": temperature,
-                    "recorded_at": datetime.now().isoformat()
-                }).execute()
+    if submitted:
 
-                st.success("Vital reading saved successfully!")
+        try:
 
-            except Exception as e:
-                st.error(f"Unable to save reading: {e}")
+            supabase.table("readings").insert({
+                "patient_id": patient_id,
+                "pulse": pulse,
+                "temperature": temperature,
+                "recorded_at": datetime.now().astimezone().isoformat()
+            }).execute()
 
-        st.divider()
+            st.success("Vital reading saved successfully!")
 
-        st.subheader("Latest Patient Reading")
+        except Exception as e:
 
-        readings = get_readings()
+            st.error("Unable to save vital reading.")
+            st.error(str(e))
 
-        if not readings.empty:
+    st.divider()
 
-            patient_readings = readings[
-                readings["patient_id"] == patient_id
-            ]
+    st.subheader("Latest Monitoring Record")
 
-            if not patient_readings.empty:
-                st.dataframe(
-                    patient_readings.head(1),
-                    use_container_width=True
+    readings = get_readings()
+
+    if not readings.empty:
+
+        patient_readings = readings[
+            readings["patient_id"] == patient_id
+        ].copy()
+
+        if not patient_readings.empty:
+
+            latest = patient_readings.iloc[0]
+
+            col1, col2, col3 = st.columns(3)
+
+            with col1:
+                st.metric(
+                    "Pulse Rate",
+                    f"{latest['pulse']} BPM"
                 )
-            else:
-                st.info("No readings available for this patient.")
+
+            with col2:
+                st.metric(
+                    "Temperature",
+                    f"{latest['temperature']} °C"
+                )
+
+            with col3:
+                st.metric(
+                    "Monitoring Records",
+                    len(patient_readings)
+                )
+
+            st.caption(
+                f"Last recorded: {latest['recorded_at']}"
+            )
+
+        else:
+
+            st.info("No monitoring records for this patient.")
 
     else:
-        st.info("Register a patient before recording vital signs.")
 
-
+        st.info("No monitoring records available.")
 # ---------------- PATIENT HISTORY ----------------
 
 elif page == "Patient History":
