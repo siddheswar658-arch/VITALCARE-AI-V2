@@ -68,26 +68,21 @@ page = st.sidebar.radio(
 )
 
 # ---------------- DASHBOARD ----------------
-
 if page == "Dashboard":
 
 st.header("🏥 VITALCARE AI V2")
 st.subheader("Smart Patient Monitoring Dashboard")
-
 st.markdown("---")
 
 # DATABASE RECORDS
-patients = pd.read_sql_query(
-    "SELECT * FROM patients", conn
-)
-
-readings = pd.read_sql_query(
-    "SELECT * FROM readings", conn
-)
+patients = pd.read_sql_query("SELECT * FROM patients", conn)
+readings = pd.read_sql_query("SELECT * FROM readings", conn)
 
 # PATIENT STATISTICS
 total_patients = len(patients)
 total_readings = len(readings)
+
+registered_today = 0
 
 if not patients.empty:
     registered_today = len(
@@ -96,26 +91,13 @@ if not patients.empty:
             == datetime.now().strftime("%Y-%m-%d")
         ]
     )
-else:
-    registered_today = 0
 
 # DASHBOARD METRICS
 col1, col2, col3 = st.columns(3)
 
-col1.metric(
-    "👥 Total Patients",
-    total_patients
-)
-
-col2.metric(
-    "❤️ Total Readings",
-    total_readings
-)
-
-col3.metric(
-    "📅 Registered Today",
-    registered_today
-)
+col1.metric("👥 Total Patients", total_patients)
+col2.metric("❤️ Total Readings", total_readings)
+col3.metric("📅 Registered Today", registered_today)
 
 st.markdown("---")
 
@@ -126,8 +108,7 @@ if patients.empty:
     st.info("No registered patients available.")
 else:
     recent_patients = patients.sort_values(
-        "registered_at",
-        ascending=False
+        "registered_at", ascending=False
     ).head(5)
 
     st.dataframe(
@@ -147,8 +128,7 @@ if readings.empty:
     st.info("No vital monitoring records available.")
 else:
     latest_readings = readings.sort_values(
-        "id",
-        ascending=False
+        "id", ascending=False
     ).head(5)
 
     st.dataframe(
@@ -184,6 +164,9 @@ with col2:
     """)
 
 st.success("VITALCARE AI V2 is ready for patient monitoring.")
+
+---------------- PATIENT REGISTRATION ----------------
+
 # ---------------- PATIENT REGISTRATION ----------------
 
 elif page == "Patient Registration":
