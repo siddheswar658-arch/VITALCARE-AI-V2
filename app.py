@@ -670,4 +670,4 @@ st.divider()
 
 st.caption(
     "© 2026 VITALCARE AI V2 | Smart Patient Monitoring System"
-)r 
+)
