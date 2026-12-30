@@ -83,15 +83,22 @@ page = st.sidebar.radio(
 
 # ---------------- DASHBOARD ----------------
 
+# ---------------- DASHBOARD ----------------
+
 if page == "Dashboard":
 
-    st.title("🏥 VITALCARE AI V2")
-    st.subheader("Smart Patient Monitoring System")
+    st.markdown("""
+        <h1 style="color:#167D9A;">
+            🏥 VITALCARE AI V2
+        </h1>
+        <h3>Smart Patient Monitoring System</h3>
+        <p style="color:gray;">
+            Welcome to your intelligent patient monitoring dashboard.
+            Monitor patient records and vital information in one place.
+        </p>
+    """, unsafe_allow_html=True)
 
-    st.write(
-        "A digital platform for patient registration, "
-        "vital-sign recording and health-data visualization."
-    )
+    st.divider()
 
     patients = get_patients()
     readings = get_readings()
@@ -108,34 +115,59 @@ if page == "Dashboard":
     else:
         registered_today = 0
 
+    st.subheader("📊 Dashboard Overview")
+
     col1, col2, col3 = st.columns(3)
 
-    col1.metric("Total Patients", total_patients)
-    col2.metric("Total Readings", total_readings)
-    col3.metric("Registered Today", registered_today)
+    with col1:
+        st.metric(
+            "👥 Total Patients",
+            total_patients
+        )
+
+    with col2:
+        st.metric(
+            "❤️ Total Readings",
+            total_readings
+        )
+
+    with col3:
+        st.metric(
+            "📅 Registered Today",
+            registered_today
+        )
 
     st.divider()
 
-    st.subheader("Recent Patient Registrations")
+    st.subheader("👤 Recent Patient Registrations")
 
     if not patients.empty:
         st.dataframe(
             patients.tail(5),
-            use_container_width=True
+            use_container_width=True,
+            hide_index=True
         )
     else:
         st.info("No patients registered yet.")
 
-    st.subheader("Recent Vital Readings")
+    st.divider()
+
+    st.subheader("❤️ Recent Vital Readings")
 
     if not readings.empty:
         st.dataframe(
             readings.head(5),
-            use_container_width=True
+            use_container_width=True,
+            hide_index=True
         )
     else:
         st.info("No vital readings available.")
 
+    st.divider()
+
+    st.caption(
+        "VITALCARE AI V2 | Smart Patient Monitoring System"
+    )
 # ---------------- PATIENT REGISTRATION ----------------
 
 elif page == "Patient Registration":
