@@ -69,8 +69,7 @@ page = st.sidebar.radio(
 
 # ---------------- DASHBOARD ----------------
 if page == "Dashboard":
-
-st.header("🏥 VITALCARE AI V2")
+    st.header("🏥 VITALCARE AI V2")
 st.subheader("Smart Patient Monitoring Dashboard")
 st.markdown("---")
 
