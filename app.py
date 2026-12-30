@@ -164,7 +164,7 @@ with col2:
 
 st.success("VITALCARE AI V2 is ready for patient monitoring.")
 
----------------- PATIENT REGISTRATION ----------------
+#---------------- PATIENT REGISTRATION ----------------
 
 # ---------------- PATIENT REGISTRATION ----------------
 
