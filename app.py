@@ -256,10 +256,14 @@ elif page == "Patient Registration":
         st.info("No registered patients available.")
 
 # ---------------- VITAL MONITORING ----------------
+# ---------------- VITAL MONITORING ----------------
 
 elif page == "Vital Monitoring":
 
     st.title("❤️ Vital Monitoring")
+    st.write("Record and monitor patient vital signs.")
+
+    st.divider()
 
     patients = get_patients()
 
@@ -282,25 +286,36 @@ elif page == "Vital Monitoring":
 
         patient_id = patient_options[selected]
 
-        st.subheader("Enter Vital Readings")
+        st.divider()
+
+        st.subheader("📋 Enter Vital Information")
 
         with st.form("vital_form"):
 
-            pulse = st.number_input(
-                "Pulse Rate (BPM)",
-                min_value=0.0,
-                max_value=300.0,
-                value=72.0
-            )
+            col1, col2 = st.columns(2)
 
-            temperature = st.number_input(
-                "Temperature (°C)",
-                min_value=0.0,
-                max_value=50.0,
-                value=37.0
-            )
+            with col1:
 
-            submit = st.form_submit_button("Save Reading")
+                pulse = st.number_input(
+                    "❤️ Pulse Rate (BPM)",
+                    min_value=0.0,
+                    max_value=300.0,
+                    value=72.0
+                )
+
+            with col2:
+
+                temperature = st.number_input(
+                    "🌡️ Temperature (°C)",
+                    min_value=0.0,
+                    max_value=50.0,
+                    value=37.0
+                )
+
+            submit = st.form_submit_button(
+                "💾 Save Vital Reading",
+                use_container_width=True
+            )
 
             if submit:
 
@@ -318,6 +333,40 @@ elif page == "Vital Monitoring":
                 conn.commit()
 
                 st.success("Vital reading saved successfully!")
+
+        st.divider()
+
+        st.subheader("📊 Latest Patient Readings")
+
+        latest = pd.read_sql_query("""
+            SELECT pulse, temperature, recorded_at
+            FROM readings
+            WHERE patient_id = ?
+            ORDER BY recorded_at DESC
+            LIMIT 1
+        """, conn, params=(patient_id,))
+
+        if not latest.empty:
+
+            col1, col2 = st.columns(2)
+
+            col1.metric(
+                "Pulse Rate",
+                f"{latest.iloc[0]['pulse']} BPM"
+            )
+
+            col2.metric(
+                "Temperature",
+                f"{latest.iloc[0]['temperature']} °C"
+            )
+
+            st.caption(
+                f"Recorded at: {latest.iloc[0]['recorded_at']}"
+            )
+
+        else:
+
+            st.info("No readings available for this patient.")
 
 # ---------------- PATIENT HISTORY ----------------
 
