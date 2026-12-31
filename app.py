@@ -712,6 +712,13 @@ elif page == "Download Reports":
             )
 
             excel_buffer = BytesIO()
-            with pd.ExcelWriter(
-                excel_buffer,
-                engine=
+
+with pd.ExcelWriter(
+    excel_buffer,
+    engine="openpyxl"
+) as writer:
+    report.to_excel(
+        writer,
+        index=False,
+        sheet_name="Monitoring Report"
+    )
