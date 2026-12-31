@@ -712,6 +712,6 @@ elif page == "Download Reports":
             )
 
             excel_buffer = BytesIO()
-            with pd.ExcelWriter(
+            with pd.ExcelWriter()
                 excel_buffer,
                 engine="openpyxl"
