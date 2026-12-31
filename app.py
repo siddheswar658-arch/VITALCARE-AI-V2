@@ -896,4 +896,4 @@ elif page == "Sensor Simulator":
 
     st.divider()
 
-    optio
+    
