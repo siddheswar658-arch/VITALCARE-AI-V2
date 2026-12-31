@@ -4,3 +4,4 @@ numpy
 plotly
 supabase
 openpyxl
+reportlab
