@@ -1,10 +1,10 @@
-import random
-from datetime import datetime, timezone
-from io import BytesIO
-
+import streamlit as st
 import pandas as pd
 import plotly.express as px
-import streamlit as st
+import random
+
+from datetime import datetime, timezone
+from io import BytesIO
 from supabase import create_client
 
 from reportlab.lib import colors
@@ -40,13 +40,12 @@ def connect_supabase():
     return create_client(url, key)
 
 
-supabase = None
-database_connected = False
-
 try:
     supabase = connect_supabase()
     database_connected = True
 except Exception as error:
+    supabase = None
+    database_connected = False
     st.error(f"Database connection failed: {error}")
 
 
@@ -84,12 +83,13 @@ def get_readings():
         )
         data = pd.DataFrame(response.data)
 
-        if not data.empty and "recorded_at" in data.columns:
+        if not data.empty:
             data["recorded_at"] = pd.to_datetime(
                 data["recorded_at"],
                 errors="coerce",
                 utc=True
             )
+
         return data
     except Exception as error:
         st.error(f"Reading loading error: {error}")
@@ -98,6 +98,15 @@ def get_readings():
 
 def register_patient(data):
     return supabase.table("patients").insert(data).execute()
+
+
+def update_patient(patient_id, data):
+    return (
+        supabase.table("patients")
+        .update(data)
+        .eq("patient_id", patient_id)
+        .execute()
+    )
 
 
 def save_reading(data):
@@ -133,6 +142,7 @@ def assess_reading(row):
 
     if alerts:
         return "REVIEW REQUIRED", ", ".join(alerts)
+
     return "WITHIN REFERENCE", "No threshold flag detected"
 
 
@@ -140,21 +150,20 @@ def analyze_patient_history(report):
     if report.empty:
         return report.copy()
 
-    result = report.copy()
-    statuses = result.apply(assess_reading, axis=1)
-    result["Monitoring Status"] = [item[0] for item in statuses]
-    result["Alert Details"] = [item[1] for item in statuses]
-    return result
+    report = report.copy()
+    results = report.apply(assess_reading, axis=1)
+    report["Monitoring Status"] = [item[0] for item in results]
+    report["Alert Details"] = [item[1] for item in results]
+    return report
 
 
 def trend_direction(report, column):
-    if report.empty or len(report) < 2 or column not in report.columns:
+    if report.empty or len(report) < 2:
         return "Insufficient data"
 
-    values = (
-        report.sort_values("recorded_at")[column]
-        .dropna()
-    )
+    ordered = report.sort_values("recorded_at")
+    values = ordered[column].dropna()
+
     if len(values) < 2:
         return "Insufficient data"
 
@@ -225,10 +234,11 @@ def generate_patient_pdf(patient, report):
 
     for _, row in report.iterrows():
         recorded = row.get("recorded_at")
-        if pd.notna(recorded):
-            recorded_text = recorded.strftime("%d-%m-%Y %H:%M")
-        else:
-            recorded_text = "Unavailable"
+        recorded_text = (
+            recorded.strftime("%d-%m-%Y %H:%M")
+            if pd.notna(recorded)
+            else "Unavailable"
+        )
 
         table_data.append([
             recorded_text,
@@ -242,6 +252,7 @@ def generate_patient_pdf(patient, report):
         colWidths=[45 * mm, 25 * mm, 35 * mm, 55 * mm],
         repeatRows=1
     )
+
     history_table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#123B5D")),
         ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
@@ -254,9 +265,9 @@ def generate_patient_pdf(patient, report):
         history_table,
         Spacer(1, 15),
         Paragraph(
-            "Educational prototype only. This report does not provide a "
-            "medical diagnosis. Reference thresholds are illustrative and "
-            "are not suitable for clinical decisions.",
+            "Educational prototype only. This report does not provide "
+            "a medical diagnosis. Reference thresholds are illustrative "
+            "and are not suitable for clinical decisions.",
             styles["BodyText"]
         )
     ])
@@ -338,7 +349,9 @@ if st.sidebar.button("🔄 Refresh Application", use_container_width=True):
 
 if page == "Dashboard":
     st.header("📊 Dashboard Overview")
-    st.caption("Central overview of patient registration and monitoring activity.")
+    st.caption(
+        "Central overview of patient registration and monitoring activity."
+    )
 
     analyzed = analyze_patient_history(readings)
     review_count = 0
@@ -361,22 +374,37 @@ if page == "Dashboard":
     st.divider()
     st.subheader("System Status")
 
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Database", "Connected" if database_connected else "Disconnected")
-    c2.metric("Patient Records", "Available" if not patients.empty else "No records")
-    c3.metric("Monitoring Data", "Available" if not readings.empty else "No readings")
+    status_col1, status_col2, status_col3 = st.columns(3)
+    status_col1.metric(
+        "Database",
+        "Connected" if database_connected else "Disconnected"
+    )
+    status_col2.metric(
+        "Patient Records",
+        "Available" if not patients.empty else "No records"
+    )
+    status_col3.metric(
+        "Monitoring Data",
+        "Available" if not readings.empty else "No readings"
+    )
 
     st.divider()
     st.subheader("🕒 Recent Monitoring Activity")
 
     if not analyzed.empty:
-        columns = [
-            c for c in [
+        recent = analyzed.head(10).copy()
+        display_columns = [
+            column for column in [
                 "patient_id", "name", "pulse", "temperature",
                 "recorded_at", "Monitoring Status"
-            ] if c in analyzed.columns
+            ]
+            if column in recent.columns
         ]
-        st.dataframe(analyzed[columns].head(10), use_container_width=True, hide_index=True)
+        st.dataframe(
+            recent[display_columns],
+            use_container_width=True,
+            hide_index=True
+        )
     else:
         st.info("No monitoring readings available.")
 
@@ -391,19 +419,34 @@ if page == "Dashboard":
             ).reset_index()
 
             summary = patients[["patient_id", "name"]].merge(
-                summary, on="patient_id", how="left"
+                summary,
+                on="patient_id",
+                how="left"
             )
-            summary["Total_Readings"] = summary["Total_Readings"].fillna(0).astype(int)
-            summary["Latest_Reading"] = summary["Latest_Reading"].fillna("No readings")
-            st.dataframe(summary, use_container_width=True, hide_index=True)
+
+            summary["Total_Readings"] = (
+                summary["Total_Readings"].fillna(0).astype(int)
+            )
+            summary["Latest_Reading"] = (
+                summary["Latest_Reading"].fillna("No readings")
+            )
+
+            st.dataframe(
+                summary,
+                use_container_width=True,
+                hide_index=True
+            )
         else:
-            st.info("Patients are registered, but no readings are available.")
+            st.info(
+                "Patients are registered, but no readings are available."
+            )
     else:
         st.info("No patients registered yet.")
 
+    st.divider()
     st.caption(
-        "Illustrative reference thresholds only. This system is an educational "
-        "prototype and does not provide medical diagnoses."
+        "Monitoring flags use illustrative reference thresholds for "
+        "educational demonstration only. They are not medical diagnoses."
     )
 
 
@@ -420,24 +463,26 @@ elif page == "Patient Registration":
         with col1:
             patient_id = st.text_input("Patient ID")
             name = st.text_input("Patient Name")
-            age = st.number_input("Age", min_value=0, max_value=120, value=18)
+            age = st.number_input(
+                "Age", min_value=0, max_value=120, value=18
+            )
 
         with col2:
             gender = st.selectbox(
-                "Gender", ["Male", "Female", "Other", "Not specified"]
+                "Gender",
+                ["Male", "Female", "Other", "Not specified"]
             )
             phone = st.text_input("Phone Number")
             address = st.text_area("Address")
 
         submitted = st.form_submit_button(
-            "Register Patient", use_container_width=True
+            "Register Patient",
+            use_container_width=True
         )
 
     if submitted:
         if not patient_id.strip() or not name.strip():
             st.warning("Enter Patient ID and Patient Name.")
-        elif not database_connected:
-            st.error("Database is not connected. Registration cannot be saved.")
         else:
             try:
                 register_patient({
@@ -455,8 +500,13 @@ elif page == "Patient Registration":
 
     st.divider()
     st.subheader("Registered Patients")
+
     if not patients.empty:
-        st.dataframe(patients, use_container_width=True, hide_index=True)
+        st.dataframe(
+            patients,
+            use_container_width=True,
+            hide_index=True
+        )
     else:
         st.info("No registered patients available.")
 
@@ -470,37 +520,41 @@ elif page == "Vital Monitoring":
     options = patient_options()
 
     if not options:
-        st.warning("Register a demonstration patient first.")
+        st.warning("Register a patient first.")
     else:
         selected = st.selectbox("Select Patient", list(options.keys()))
         selected_id = options[selected]
 
         with st.form("vital_form"):
             pulse = st.number_input(
-                "Pulse (BPM)", min_value=0.0, max_value=300.0, value=75.0
+                "Pulse (BPM)",
+                min_value=0.0,
+                max_value=300.0,
+                value=75.0
             )
             temperature = st.number_input(
-                "Temperature (°C)", min_value=0.0, max_value=50.0, value=36.8
+                "Temperature (°C)",
+                min_value=0.0,
+                max_value=50.0,
+                value=36.8
             )
             submitted = st.form_submit_button(
-                "Save Reading", use_container_width=True
+                "Save Reading",
+                use_container_width=True
             )
 
         if submitted:
-            if not database_connected:
-                st.error("Database is not connected. Reading cannot be saved.")
-            else:
-                try:
-                    save_reading({
-                        "patient_id": selected_id,
-                        "pulse": pulse,
-                        "temperature": temperature,
-                        "recorded_at": datetime.now(timezone.utc).isoformat()
-                    })
-                    st.success("Reading saved successfully!")
-                    st.rerun()
-                except Exception as error:
-                    st.error(f"Saving failed: {error}")
+            try:
+                save_reading({
+                    "patient_id": selected_id,
+                    "pulse": pulse,
+                    "temperature": temperature,
+                    "recorded_at": datetime.now(timezone.utc).isoformat()
+                })
+                st.success("Reading saved successfully!")
+                st.rerun()
+            except Exception as error:
+                st.error(f"Saving failed: {error}")
 
 
 # =====================================================
@@ -518,7 +572,11 @@ elif page == "Patient History":
         if report.empty:
             st.info("No monitoring history available.")
         else:
-            st.dataframe(report, use_container_width=True, hide_index=True)
+            st.dataframe(
+                report,
+                use_container_width=True,
+                hide_index=True
+            )
     else:
         st.info("No registered patients available.")
 
@@ -536,9 +594,12 @@ elif page == "Health Analysis":
         report = get_patient_report(options[selected])
 
         if not report.empty:
-            latest = report.sort_values("recorded_at", ascending=False).iloc[0]
-            status, details = assess_reading(latest)
+            latest = report.sort_values(
+                "recorded_at",
+                ascending=False
+            ).iloc[0]
 
+            status, details = assess_reading(latest)
             col1, col2 = st.columns(2)
             col1.metric("Pulse", f"{latest['pulse']} BPM")
             col2.metric("Temperature", f"{latest['temperature']} °C")
@@ -549,15 +610,18 @@ elif page == "Health Analysis":
                 st.success("No threshold flag detected.")
 
             st.write("Pulse trend:", trend_direction(report, "pulse"))
-            st.write("Temperature trend:", trend_direction(report, "temperature"))
+            st.write(
+                "Temperature trend:",
+                trend_direction(report, "temperature")
+            )
         else:
             st.info("No readings available.")
     else:
         st.info("No registered patients available.")
 
     st.caption(
-        "Illustrative reference thresholds only. This system does not diagnose "
-        "medical conditions and must not be used for clinical decisions."
+        "Illustrative reference thresholds only. "
+        "This system does not diagnose medical conditions."
     )
 
 
@@ -577,14 +641,20 @@ elif page == "Graphical Representation":
             report = report.sort_values("recorded_at")
 
             fig1 = px.line(
-                report, x="recorded_at", y="pulse",
-                markers=True, title="Pulse Monitoring Trend"
+                report,
+                x="recorded_at",
+                y="pulse",
+                markers=True,
+                title="Pulse Monitoring Trend"
             )
             st.plotly_chart(fig1, use_container_width=True)
 
             fig2 = px.line(
-                report, x="recorded_at", y="temperature",
-                markers=True, title="Temperature Monitoring Trend"
+                report,
+                x="recorded_at",
+                y="temperature",
+                markers=True,
+                title="Temperature Monitoring Trend"
             )
             st.plotly_chart(fig2, use_container_width=True)
         else:
@@ -604,16 +674,25 @@ elif page == "Download Reports":
     if options:
         selected = st.selectbox("Select Patient", list(options.keys()))
         selected_id = options[selected]
-        patient = patients[patients["patient_id"] == selected_id].iloc[0]
-        report = get_patient_report(selected_id)
 
+        patient = patients[
+            patients["patient_id"] == selected_id
+        ].iloc[0]
+
+        report = get_patient_report(selected_id)
         st.subheader("Patient Report Preview")
+
         if not report.empty:
-            st.dataframe(report, use_container_width=True, hide_index=True)
+            st.dataframe(
+                report,
+                use_container_width=True,
+                hide_index=True
+            )
         else:
-            st.info("No monitoring readings available. The PDF will contain an empty history.")
+            st.info("No monitoring readings available.")
 
         pdf_data = generate_patient_pdf(patient, report)
+
         st.download_button(
             "📄 Download PDF Report",
             data=pdf_data,
@@ -624,35 +703,13 @@ elif page == "Download Reports":
 
         if not report.empty:
             csv_data = report.to_csv(index=False).encode("utf-8")
+
             st.download_button(
                 "Download CSV Report",
                 data=csv_data,
                 file_name=f"VITALCARE_{selected_id}.csv",
-                mime="text/csv",
-                use_container_width=True
+                mime="text/csv"
             )
 
-            # Correct Excel export: pass the buffer and engine to ExcelWriter.
-            excel_buffer = BytesIO()
-            with pd.ExcelWriter(
-                excel_buffer,
-                engine="openpyxl"
-            ) as writer:
-                report.to_excel(
-                    writer,
-                    index=False,
-                    sheet_name="Monitoring Report"
-                )
-
-            st.download_button(
-                "📊 Download Excel Report",
-                data=excel_buffer.getvalue(),
-                file_name=f"VITALCARE_{selected_id}.xlsx",
-                mime=(
-                    "application/vnd.openxmlformats-officedocument."
-                    "spreadsheetml.sheet"
-                ),
-                use_container_width=True
-            )
-    else:
-        st.i
+            # Excel does not support timezone-aware datetime values.
+            # Export a copy with timezone information r
