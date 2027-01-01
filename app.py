@@ -711,5 +711,6 @@ elif page == "Download Reports":
                 mime="text/csv"
             )
 
-            # Excel does not support timezone-aware datetime values.
-            # Export a copy with timezone information r
+            excel_report = report.copy()
+            if "recorded_at" in excel_report.columns:
+                excel_report[
