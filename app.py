@@ -1021,8 +1021,390 @@ elif page == "Health Analysis":
 
 # =====================================================
 # GRAPHICAL REPRESENTATION
-# =====================================================
-
+# ===================================================
 elif page == "Graphical Representation":
 
-    st.header("📈 Graphical Repres
+    st.header("📈 Graphical Representation")
+
+    options = patient_options()
+
+    if options:
+
+        selected = st.selectbox(
+            "Select Patient",
+            list(options.keys())
+        )
+
+        report = get_patient_report(
+            options[selected]
+        )
+
+        if not report.empty:
+
+            report = report.sort_values(
+                "recorded_at"
+            )
+
+            fig1 = px.line(
+
+                report,
+
+                x="recorded_at",
+
+                y="pulse",
+
+                markers=True,
+
+                title="Pulse Monitoring Trend"
+
+            )
+
+            st.plotly_chart(
+                fig1,
+                use_container_width=True
+            )
+
+            fig2 = px.line(
+
+                report,
+
+                x="recorded_at",
+
+                y="temperature",
+
+                markers=True,
+
+                title="Temperature Monitoring Trend"
+
+            )
+
+            st.plotly_chart(
+                fig2,
+                use_container_width=True
+            )
+
+        else:
+
+            st.info("No readings available.")
+
+    else:
+
+        st.info("No registered patients available.")
+
+
+# =====================================================
+# DOWNLOAD REPORTS
+# =====================================================
+
+elif page == "Download Reports":
+
+    st.header("📥 Professional Reports")
+
+    options = patient_options()
+
+    if options:
+
+        selected = st.selectbox(
+            "Select Patient",
+            list(options.keys())
+        )
+
+        selected_id = options[selected]
+
+        patient = patients[
+            patients["patient_id"] == selected_id
+        ].iloc[0]
+
+        report = get_patient_report(selected_id)
+
+        st.subheader("Patient Report Preview")
+
+        if not report.empty:
+
+            st.dataframe(
+                report,
+                use_container_width=True,
+                hide_index=True
+            )
+
+        else:
+
+            st.info(
+                "No monitoring readings available."
+            )
+
+        # PDF DOWNLOAD
+
+        try:
+
+            pdf_data = generate_patient_pdf(
+                patient,
+                report
+            )
+
+            st.download_button(
+
+                "📄 Download PDF Report",
+
+                data=pdf_data,
+
+                file_name=f"VITALCARE_{selected_id}.pdf",
+
+                mime="application/pdf",
+
+                use_container_width=True
+
+            )
+
+        except Exception as error:
+
+            st.error(f"PDF generation failed: {error}")
+
+        # EXCEL DOWNLOAD
+
+        try:
+
+            excel_data = generate_excel_report(
+                patient,
+                report
+            )
+
+            st.download_button(
+
+                "📊 Download Excel Report",
+
+                data=excel_data,
+
+                file_name=f"VITALCARE_{selected_id}.xlsx",
+
+                mime=(
+                    "application/vnd.openxmlformats-officedocument."
+                    "spreadsheetml.sheet"
+                ),
+
+                use_container_width=True
+
+            )
+
+        except Exception as error:
+
+            st.error(
+                f"Excel generation failed: {error}"
+            )
+
+        # CSV DOWNLOAD
+
+        csv_data = report.to_csv(
+            index=False
+        ).encode("utf-8")
+
+        st.download_button(
+
+            "📁 Download CSV Report",
+
+            data=csv_data,
+
+            file_name=f"VITALCARE_{selected_id}.csv",
+
+            mime="text/csv",
+
+            use_container_width=True
+
+        )
+
+    else:
+
+        st.warning(
+            "Register a patient before downloading reports."
+        )
+
+
+# =====================================================
+# SENSOR SIMULATOR
+# =====================================================
+
+elif page == "Sensor Simulator":
+
+    st.header("🔬 Sensor Simulator")
+
+    st.caption(
+        "Simulated pulse and temperature sensor readings "
+        "for educational demonstration."
+    )
+
+    st.divider()
+
+    options = patient_options()
+
+    if not options:
+
+        st.warning(
+            "Please register a patient before using the simulator."
+        )
+
+    else:
+
+        selected = st.selectbox(
+            "Select Patient",
+            list(options.keys()),
+            key="simulator_patient"
+        )
+
+        selected_id = options[selected]
+
+        st.subheader("Sensor Configuration")
+
+        col1, col2 = st.columns(2)
+
+        with col1:
+
+            st.info("❤️ Pulse Sensor")
+
+            st.write("Simulates pulse readings in BPM.")
+
+        with col2:
+
+            st.info("🌡️ Temperature Sensor")
+
+            st.write("Simulates body temperature in Celsius.")
+
+        st.divider()
+
+        st.subheader("Generate Sensor Readings")
+
+        if st.button(
+            "▶ Generate Sensor Reading",
+            use_container_width=True
+        ):
+
+            simulated_pulse = random.randint(65, 95)
+
+            simulated_temperature = round(
+                random.uniform(36.3, 37.1),
+                1
+            )
+
+            st.session_state["sim_pulse"] = simulated_pulse
+
+            st.session_state["sim_temperature"] = (
+                simulated_temperature
+            )
+
+            st.session_state["sim_generated"] = True
+
+        if st.session_state.get("sim_generated", False):
+
+            pulse_value = st.session_state["sim_pulse"]
+
+            temp_value = st.session_state["sim_temperature"]
+
+            st.divider()
+
+            st.subheader("Sensor Output")
+
+            c1, c2 = st.columns(2)
+
+            c1.metric(
+                "❤️ Pulse Rate",
+                f"{pulse_value} BPM"
+            )
+
+            c2.metric(
+                "🌡️ Temperature",
+                f"{temp_value} °C"
+            )
+
+            st.success(
+                "Simulated sensor readings generated successfully."
+            )
+
+            st.caption(
+                "These are randomly generated demonstration values, "
+                "not actual patient measurements."
+            )
+
+            st.divider()
+
+            if st.button(
+                "💾 Save Simulated Reading",
+                use_container_width=True
+            ):
+
+                try:
+
+                    save_reading({
+
+                        "patient_id": selected_id,
+
+                        "pulse": float(pulse_value),
+
+                        "temperature": float(temp_value),
+
+                        "recorded_at":
+                        datetime.now(timezone.utc).isoformat()
+
+                    })
+
+                    st.success(
+                        "Simulated reading saved to database!"
+                    )
+
+                    st.session_state["sim_generated"] = False
+
+                    st.rerun()
+
+                except Exception as error:
+
+                    st.error(
+                        f"Unable to save reading: {error}"
+                    )
+
+        else:
+
+            st.info(
+                "Press Generate Sensor Reading to begin."
+            )
+
+    st.divider()
+
+    st.subheader("About Sensor Simulation")
+
+    st.write(
+        """
+        **Pulse Sensor Simulation**
+
+        Generates an illustrative pulse reading in beats per minute.
+
+        **Temperature Sensor Simulation**
+
+        Generates an illustrative body temperature reading in Celsius.
+
+        **Database Integration**
+
+        Generated readings can be saved to the patient monitoring
+        database and viewed in Patient History, Health Analysis,
+        Dashboard and Graphical Representation.
+        """
+    )
+
+    st.warning(
+        "This simulator does not connect to physical sensors. "
+        "It is intended for educational demonstration only."
+    )
+
+
+# =====================================================
+# FOOTER
+# =====================================================
+
+st.divider()
+
+st.caption(
+    "VITALCARE AI V2 | Smart Patient Monitoring and "
+    "Health Analysis System | Educational Prototype"
+)
+
+st.caption(
+    "This application is not intended for clinical diagnosis "
+    "or emergency medical monitoring."
+)
